@@ -27,7 +27,7 @@ class AbstractCompilerConfig {
   virtual ~AbstractCompilerConfig() = default;
 
   static std::shared_ptr<AbstractCompilerConfig> FromJson(const Aws::Utils::Json::JsonView& json);
-  Aws::Utils::Json::JsonValue ToJson() const;
+  virtual Aws::Utils::Json::JsonValue ToJson() const;
 
   virtual std::shared_ptr<AbstractCompiler> GenerateCompiler() const = 0;
 

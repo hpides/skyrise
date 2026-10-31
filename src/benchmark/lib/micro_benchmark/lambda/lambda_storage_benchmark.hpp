@@ -27,6 +27,9 @@ class LambdaStorageBenchmark : public LambdaBenchmark {
 
   const Aws::String& Name() const override;
 
+ protected:
+  Aws::Utils::Array<Aws::Utils::Json::JsonValue> OnRun(const std::shared_ptr<LambdaBenchmarkRunner>& runner) override;
+
  private:
   void Setup();
 
@@ -42,8 +45,6 @@ class LambdaStorageBenchmark : public LambdaBenchmark {
                                                    const LambdaStorageBenchmarkParameters& parameters) const;
 
   std::string SetupSqsQueue() const;
-
-  Aws::Utils::Array<Aws::Utils::Json::JsonValue> OnRun(const std::shared_ptr<LambdaBenchmarkRunner>& runner) override;
 
   const std::shared_ptr<const Aws::DynamoDB::DynamoDBClient> dynamodb_client_;
   const std::shared_ptr<const Aws::EFS::EFSClient> efs_client_;

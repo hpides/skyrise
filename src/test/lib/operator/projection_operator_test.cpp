@@ -35,11 +35,14 @@ class OperatorsProjectionTest : public ::testing::Test {
 
     std::vector<std::shared_ptr<Chunk>> chunks = {
         std::make_shared<Chunk>(Segments({value_segment_int, value_segment_double, value_segment_string})),
-        std::make_shared<Chunk>(Segments({value_segment_int, value_segment_double, value_segment_string}))};
+        std::make_shared<Chunk>(Segments({value_segment_int, value_segment_double, value_segment_string})),
+    };
 
-    const TableColumnDefinitions definitions = {TableColumnDefinition("a", DataType::kInt, false),
-                                                TableColumnDefinition("b", DataType::kDouble, false),
-                                                TableColumnDefinition("c", DataType::kString, false)};
+    const TableColumnDefinitions definitions = {
+        TableColumnDefinition("a", DataType::kInt, false),
+        TableColumnDefinition("b", DataType::kDouble, false),
+        TableColumnDefinition("c", DataType::kString, false),
+    };
     table_ = std::make_shared<Table>(definitions, std::move(chunks));
     table_wrapper_ = std::make_shared<TableWrapper>(table_);
     // The input operator needs to be executed before the projection operator itself.
@@ -47,7 +50,7 @@ class OperatorsProjectionTest : public ::testing::Test {
     table_wrapper_->Execute(nullptr);
 
     operator_context_ = std::make_shared<OperatorExecutionContext>(
-        nullptr, nullptr, []() { return std::make_shared<FragmentScheduler>(); });
+        nullptr, nullptr, [] { return std::make_shared<FragmentScheduler>(); });
   }
 
   std::shared_ptr<Table> table_;
@@ -57,7 +60,8 @@ class OperatorsProjectionTest : public ::testing::Test {
 
 TEST_F(OperatorsProjectionTest, OperatorName) {
   const std::vector<std::shared_ptr<AbstractExpression>> expressions = {
-      std::make_shared<PqpColumnExpression>(0, DataType::kInt, false, "Column1")};
+      std::make_shared<PqpColumnExpression>(0, DataType::kInt, false, "Column1"),
+  };
   const auto projection = std::make_shared<ProjectionOperator>(table_wrapper_, expressions);
   EXPECT_EQ(projection->Name(), "Projection");
 }
@@ -65,7 +69,8 @@ TEST_F(OperatorsProjectionTest, OperatorName) {
 TEST_F(OperatorsProjectionTest, ExecuteOnAllChunks) {
   const std::vector<std::shared_ptr<AbstractExpression>> expressions = {
       std::make_shared<PqpColumnExpression>(2, DataType::kString, false, "Column3"),
-      std::make_shared<PqpColumnExpression>(0, DataType::kInt, false, "Column1")};
+      std::make_shared<PqpColumnExpression>(0, DataType::kInt, false, "Column1"),
+  };
   const auto projection = std::make_shared<ProjectionOperator>(table_wrapper_, expressions);
   projection->Execute(operator_context_);
   const std::shared_ptr<const skyrise::Table> output_table = projection->GetOutput();
@@ -87,7 +92,8 @@ TEST_F(OperatorsProjectionTest, ExecuteNonPqpExpression) {
   const auto pqp_expression = std::make_shared<PqpColumnExpression>(0, DataType::kInt, false, "Column1");
   const auto literal_expression = std::make_shared<ValueExpression>(1);
   const std::vector<std::shared_ptr<AbstractExpression>> expressions = {
-      std::make_shared<ArithmeticExpression>(ArithmeticOperator::kAddition, pqp_expression, literal_expression)};
+      std::make_shared<ArithmeticExpression>(ArithmeticOperator::kAddition, pqp_expression, literal_expression),
+  };
   const auto projection = std::make_shared<ProjectionOperator>(table_wrapper_, expressions);
   projection->Execute(operator_context_);
   const std::shared_ptr<const skyrise::Table> output_table = projection->GetOutput();
@@ -104,6 +110,33 @@ TEST_F(OperatorsProjectionTest, ExecuteNonPqpExpression) {
   for (size_t row_id = 0; row_id < segment->Size(); ++row_id) {
     EXPECT_EQ(segment->Values()[row_id] + 1, output_segment->Values()[row_id]);
   }
+}
+
+TEST_F(OperatorsProjectionTest, EmptyInputPreservesProjectionNullability) {
+  auto definitions = table_->ColumnDefinitions();
+  definitions[0].nullable = true;
+  const auto empty_input = std::make_shared<TableWrapper>(std::make_shared<Table>(definitions));
+  empty_input->Execute(nullptr);
+
+  const std::vector<std::shared_ptr<AbstractExpression>> expressions = {
+      PqpColumnExpression::FromTable(*empty_input->GetOutput(), 0),
+      PqpColumnExpression::FromTable(*empty_input->GetOutput(), 2),
+      std::make_shared<CastExpression>(std::make_shared<ValueExpression>(kNullValue), DataType::kInt),
+      std::make_shared<ValueExpression>(1),
+  };
+  const auto projection = std::make_shared<ProjectionOperator>(empty_input, expressions);
+  projection->Execute(operator_context_);
+  const auto output = projection->GetOutput();
+
+  ASSERT_NE(output, nullptr);
+  EXPECT_EQ(output->ChunkCount(), 0u);
+  EXPECT_EQ(output->RowCount(), 0u);
+  EXPECT_EQ(output->GetColumnCount(), expressions.size());
+  EXPECT_TRUE(output->ColumnIsNullable(0));
+  EXPECT_FALSE(output->ColumnIsNullable(1));
+  EXPECT_TRUE(output->ColumnIsNullable(2));
+  EXPECT_FALSE(output->ColumnIsNullable(3));
+  EXPECT_EQ(empty_input->GetOutput()->ChunkCount(), 0u);
 }
 
 }  // namespace skyrise

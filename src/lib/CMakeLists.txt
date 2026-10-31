@@ -1,6 +1,5 @@
-set(PRE_CONFIGURE_FILE "utils/git_metadata.cpp.in")
-set(PRE_CONFIGURE_FILE "utils/git_metadata.cpp.in")
-set(POST_CONFIGURE_FILE "utils/git_metadata.cpp")
+set(PRE_CONFIGURE_FILE "${CMAKE_CURRENT_SOURCE_DIR}/utils/git_metadata.cpp.in")
+set(POST_CONFIGURE_FILE "${CMAKE_CURRENT_BINARY_DIR}/git_metadata.cpp")
 set(GIT_FAIL_IF_NONZERO_EXIT FALSE)
 include(${PROJECT_SOURCE_DIR}/third_party/cmake-git-version-tracking/git_watcher.cmake)
 
@@ -69,7 +68,32 @@ set(
     compiler/pqp_generator/etl_pqp_generator.cpp
     compiler/pqp_generator/etl_pqp_generator.hpp
     compiler/pqp_generator/tpch_pqp_generator.cpp
+    compiler/pqp_generator/tpch/q1.cpp
+    compiler/pqp_generator/tpch/q2.cpp
+    compiler/pqp_generator/tpch/q3.cpp
+    compiler/pqp_generator/tpch/q4.cpp
+    compiler/pqp_generator/tpch/q5.cpp
+    compiler/pqp_generator/tpch/q6.cpp
+    compiler/pqp_generator/tpch/q7.cpp
+    compiler/pqp_generator/tpch/q8.cpp
+    compiler/pqp_generator/tpch/q9.cpp
+    compiler/pqp_generator/tpch/q10.cpp
+    compiler/pqp_generator/tpch/q11.cpp
+    compiler/pqp_generator/tpch/q12.cpp
+    compiler/pqp_generator/tpch/q13.cpp
+    compiler/pqp_generator/tpch/q14.cpp
+    compiler/pqp_generator/tpch/q15.cpp
+    compiler/pqp_generator/tpch/q16.cpp
+    compiler/pqp_generator/tpch/q17.cpp
+    compiler/pqp_generator/tpch/q18.cpp
+    compiler/pqp_generator/tpch/q19.cpp
+    compiler/pqp_generator/tpch/q20.cpp
+    compiler/pqp_generator/tpch/q21.cpp
+    compiler/pqp_generator/tpch/q22.cpp
+    compiler/pqp_generator/tpch/scan_join_builders.cpp
     compiler/pqp_generator/tpch_pqp_generator.hpp
+    compiler/pqp_generator/utils/pipeline_generator.hpp
+    compiler/pqp_generator/utils/pipeline_generator.cpp
 )
 
 set(
@@ -96,6 +120,8 @@ set(
     expression/evaluation/expression_functors.hpp
     expression/evaluation/expression_result.hpp
     expression/evaluation/expression_result_views.hpp
+    expression/evaluation/like_matcher.cpp
+    expression/evaluation/like_matcher.hpp
     expression/expression_functional.cpp
     expression/expression_functional.hpp
     expression/expression_precedence.hpp
@@ -149,6 +175,8 @@ set(
     operator/abstract_aggregate_operator.hpp
     operator/aggregate_hash_operator.cpp
     operator/aggregate_hash_operator.hpp
+    operator/abstract_join_operator.hpp
+    operator/abstract_join_operator.cpp
     operator/abstract_operator.cpp
     operator/abstract_operator.hpp
     operator/alias_operator.cpp
@@ -166,7 +194,13 @@ set(
     operator/hash_join_operator.hpp
     operator/import_operator.cpp
     operator/import_operator.hpp
+    operator/join_helper/join_output_materialization.cpp
+    operator/join_helper/join_output_materialization.hpp
     operator/join_operator_predicate.hpp
+    operator/limit_operator.hpp
+    operator/limit_operator.cpp
+    operator/operator_performance_data.cpp
+    operator/operator_performance_data.hpp
     operator/partition_operator.cpp
     operator/partition_operator.hpp
     operator/partitioning_function.cpp
@@ -175,6 +209,8 @@ set(
     operator/projection_operator.hpp
     operator/sort_operator.cpp
     operator/sort_operator.hpp
+    operator/sorted_merge_join_operator.hpp
+    operator/sorted_merge_join_operator.cpp
     operator/table_wrapper.hpp
 )
 
@@ -185,6 +221,9 @@ set(
     scheduler/coordinator/lambda_executor.hpp
     scheduler/coordinator/pqp_pipeline_scheduler.cpp
     scheduler/coordinator/pqp_pipeline_scheduler.hpp
+    scheduler/coordinator/sqs_failure_relay.cpp
+    scheduler/coordinator/sqs_failure_relay.hpp
+    scheduler/coordinator/sqs_worker_tracker.hpp
     scheduler/warmup_strategy.cpp
     scheduler/warmup_strategy.hpp
     scheduler/worker/abstract_task.cpp
@@ -241,6 +280,8 @@ set(
     storage/formats/orc_writer.hpp
     storage/formats/parquet_expression.cpp
     storage/formats/parquet_expression.hpp
+    storage/formats/parquet_metadata.cpp
+    storage/formats/parquet_metadata.hpp
     storage/formats/parquet_metadata_reader.cpp
     storage/formats/parquet_metadata_reader.hpp
     storage/formats/parquet_reader.cpp
@@ -249,7 +290,6 @@ set(
     storage/formats/parquet_writer.hpp
     storage/io_handle/byte_buffer.cpp
     storage/io_handle/byte_buffer.hpp
-    storage/io_handle/input_handler.cpp
     storage/io_handle/input_handler.cpp
     storage/io_handle/object_buffer.cpp
     storage/io_handle/object_buffer.hpp
@@ -276,6 +316,8 @@ set(
     SHARED_UTILS_SOURCES
 
     function/function_config.hpp
+    function/worker_invocation.cpp
+    function/worker_invocation.hpp
     utils/array.hpp
     utils/assert.hpp
     utils/compression.cpp
@@ -283,7 +325,7 @@ set(
     utils/concurrent/concurrent_queue.hpp
     utils/filesystem.cpp
     utils/filesystem.hpp
-    utils/git_metadata.cpp
+    ${POST_CONFIGURE_FILE}
     utils/git_metadata.hpp
     utils/invalid_input_exception.hpp
     utils/json.hpp
@@ -349,9 +391,16 @@ set(
     aws-cpp-sdk-xray
     aws-lambda-runtime
 
-    # Link Arrow and Parquet libraries in order of dependencies
+    OpenSSL::SSL
+    OpenSSL::Crypto
+    CURL::libcurl
+    ZLIB::ZLIB
+
+    # Link Arrow and Parquet libraries in order of dependencies.
     arrow_dataset_static
+    arrow_acero_static
     parquet_static
+    arrow_compute_static
     arrow_static
 )
 
@@ -360,6 +409,9 @@ if(CMAKE_BUILD_TYPE STREQUAL "Debug")
         STACKTRACE_LIBRARIES
 
         boost_stacktrace_backtrace
+        # Since Boost 1.92, the frame collection is part of the separate boost_stacktrace_dump library,
+        # on which boost_stacktrace_backtrace depends.
+        boost_stacktrace_dump
         dl
         backtrace
     )
@@ -376,6 +428,8 @@ add_library(skyriseSharedLibrary STATIC ${SHARED_SOURCES})
 add_dependencies(skyriseSharedLibrary check_git)
 
 target_link_libraries(skyriseSharedLibrary PUBLIC ${SHARED_LIBRARIES} ${STACKTRACE_LIBRARIES})
+
+
 
 add_library(skyriseShared INTERFACE)
 

@@ -15,14 +15,13 @@ namespace skyrise {
 using namespace skyrise::expression_functional;
 
 class FilterOperatorProxyTest : public ::testing::Test {
- public:
+ protected:
   void SetUp() override {
     a_ = PqpColumn_(ColumnId{0}, DataType::kLong, false, "a");
     b_ = PqpColumn_(ColumnId{1}, DataType::kLong, false, "b");
     predicate_ = GreaterThanEquals_(a_, b_);
   }
 
- protected:
   std::shared_ptr<AbstractExpression> a_, b_;
   std::shared_ptr<AbstractExpression> predicate_;
   static inline const std::string kBucketName = "dummy_bucket";

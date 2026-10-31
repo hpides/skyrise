@@ -66,6 +66,8 @@ std::shared_ptr<AbstractOperatorProxy> DeserializeOperatorProxy(const Aws::Utils
       return ProjectionOperatorProxy::FromJson(operator_parameters);
     case OperatorType::kSort:
       return SortOperatorProxy::FromJson(operator_parameters);
+    case OperatorType::kSortMergeJoin:
+      return JoinOperatorProxy::FromJson(operator_parameters);
     case OperatorType::kUnion:
       return UnionOperatorProxy::FromJson(operator_parameters);
     default:
@@ -110,7 +112,7 @@ std::shared_ptr<AbstractOperatorProxy> DeserializePqp(const std::string& pqp_str
     operator_proxy->BindInputs(identity_to_operator_proxies);
   }
 
-  auto root_operator_identity = json_view.GetString(kJsonKeyRootOperatorIdentity);
+  auto const root_operator_identity = json_view.GetString(kJsonKeyRootOperatorIdentity);
   return identity_to_operator_proxies[root_operator_identity];
 }
 

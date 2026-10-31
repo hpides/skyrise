@@ -1,8 +1,11 @@
 #include "function.hpp"
 
 #include <chrono>
+#include <cstdlib>
 #include <thread>
+#include <utility>
 
+#include <aws/core/auth/AWSCredentialsProvider.h>
 #include <aws/core/utils/base64/Base64.h>
 #include <aws/core/utils/logging/ConsoleLogSystem.h>
 #include <aws/core/utils/logging/LogLevel.h>
@@ -24,19 +27,42 @@ void Function::HandleRequest() const {
   RegisterSignalHandler();
   std::set_new_handler(MemoryAllocationExceptionHandler);
 
+  // Prevent the AWS SDK from attempting to read non-existent credential and config files in Lambda,
+  // which would produce ERROR logs (e.g., "Failed to open file ... ~/.aws/config").
+  // NOLINTNEXTLINE(concurrency-mt-unsafe)
+  setenv("AWS_CONFIG_FILE", "/dev/null", /*overwrite=*/0);
+  // NOLINTNEXTLINE(concurrency-mt-unsafe)
+  setenv("AWS_SHARED_CREDENTIALS_FILE", "/dev/null", /*overwrite=*/0);
+  // Prevent IMDS from being used for region detection in ClientConfiguration constructors.
+  // Note: Aws::InitAPI() unconditionally creates the EC2MetadataClient object (and logs it),
+  // but this env var ensures it is never actually queried on the network.
+  // NOLINTNEXTLINE(concurrency-mt-unsafe)
+  setenv("AWS_EC2_METADATA_DISABLED", "true", /*overwrite=*/0);
+
+  auto request_tracker = std::make_shared<RequestTracker>();
+
   Aws::SDKOptions sdk_options;
   const Aws::Utils::Logging::LogLevel log_level{Aws::Utils::Logging::LogLevel::Info};
   const Aws::Utils::Logging::LogLevel crt_log_level{Aws::Utils::Logging::LogLevel::Warn};
   sdk_options.httpOptions.installSigPipeHandler = true;
   sdk_options.loggingOptions.logLevel = log_level;
-  sdk_options.loggingOptions.logger_create_fn = [log_level]() {
+  sdk_options.loggingOptions.logger_create_fn = [log_level] {
     return Aws::MakeShared<Aws::Utils::Logging::ConsoleLogSystem>("console_log_system", log_level);
   };
-  sdk_options.loggingOptions.crt_logger_create_fn = [crt_log_level]() {
+  sdk_options.loggingOptions.crt_logger_create_fn = [crt_log_level] {
     return Aws::MakeShared<Aws::Utils::Logging::DefaultCRTLogSystem>("default_crt_log_system", crt_log_level);
   };
+  // Install the request tracker once; counters are reset per invocation.
+  request_tracker->Install(&sdk_options);
 
-  auto run_handler_callback = [&](const aws::lambda_runtime::invocation_request& request) {
+  // Initialize the AWS SDK once for the lifetime of the Lambda container (across warm invocations).
+  // Previously, InitAPI/ShutdownAPI were called per invocation, adding ~35ms of CRT/TLS/HTTP setup overhead each time.
+  Aws::InitAPI(sdk_options);
+
+  // Cache the SQS client across warm invocations to avoid re-creating it (CurlHandleContainer, signer, etc.) each time.
+  std::shared_ptr<Aws::SQS::SQSClient> cached_sqs_client;
+
+  auto const run_handler_callback = [&](const aws::lambda_runtime::invocation_request& request) {
     std::string payload = request.payload;
     auto request_json = Aws::Utils::Json::JsonValue(payload);
     auto request_json_view = request_json.View();
@@ -54,9 +80,10 @@ void Function::HandleRequest() const {
       // Decompression involves three steps:
       // Decoding, moving the data to a string, decompression.
       // Decoding:
-      std::string encoded_payload = request_json_view.GetString(kRequestCompressedAttribute);
-      size_t decompressed_size = request_json_view.GetInt64(kRequestDecompressedSizeAttribute);
-      auto buffer = Aws::Utils::Base64::Base64().Decode(encoded_payload);
+      const std::string encoded_payload = request_json_view.GetString(kRequestCompressedAttribute);
+      const size_t decompressed_size = request_json_view.GetInt64(kRequestDecompressedSizeAttribute);
+      static const Aws::Utils::Base64::Base64 kBase64Codec;
+      auto const buffer = kBase64Codec.Decode(encoded_payload);
 
       // Moving data to a string:
       std::string compressed_payload;
@@ -81,16 +108,14 @@ void Function::HandleRequest() const {
     const bool is_metering_enabled =
         request_json_view.KeyExists(kRequestEnableMetering) ? request_json_view.GetBool(kRequestEnableMetering) : true;
 
-    auto request_tracker = std::make_shared<RequestTracker>();
+    // Reset metering counters for this invocation (the tracker and monitoring factory persist across warm invocations).
     if (is_metering_enabled) {
-      request_tracker->Install(&sdk_options);
+      request_tracker->Reset();
     }
-
-    Aws::InitAPI(sdk_options);
 
     auto response = aws::lambda_runtime::invocation_response::failure("", "application/json");
     try {
-      response = HandlerFunction(request_copy);
+      response = HandlerFunction(request_copy, request_tracker);
       /**
        * If HandlerFunction() returns a response that is a valid JSON object,
        * the response is extended by introspection and (optional) metering information.
@@ -127,10 +152,23 @@ void Function::HandleRequest() const {
     }
 
     if (!response_sqs_queue.empty()) {
-      const auto outcome = Aws::SQS::SQSClient().SendMessage(Aws::SQS::Model::SendMessageRequest()
-                                                                 .WithQueueUrl(response_sqs_queue)
-                                                                 .WithMessageBody(response.get_payload()));
-      DebugAssert(outcome.IsSuccess(), outcome.GetError().GetMessage());
+      if (!cached_sqs_client) {
+        // Use EnvironmentAWSCredentialsProvider explicitly to avoid the DefaultAWSCredentialsProviderChain, which
+        // probes profile files, SSO, STS, and IMDS — all producing ERROR logs on Lambda.
+        const auto sqs_credentials_provider = std::make_shared<Aws::Auth::EnvironmentAWSCredentialsProvider>();
+        const Aws::Client::ClientConfiguration sqs_config;
+        cached_sqs_client = std::make_shared<Aws::SQS::SQSClient>(sqs_credentials_provider, sqs_config);
+      }
+      const auto outcome = cached_sqs_client->SendMessage(Aws::SQS::Model::SendMessageRequest()
+                                                              .WithQueueUrl(response_sqs_queue)
+                                                              .WithMessageBody(response.get_payload()));
+      if (!outcome.IsSuccess()) {
+        // Non-fatal: the coordinator may already have given up on this worker and torn down the response queue (a late
+        // Lambda async retry then finds QueueDoesNotExist). Log and continue rather than DebugAssert-aborting the
+        // worker — the coordinator has already synthesized a failure for this un-responded worker.
+        std::cerr << kBaseTag << "\tFailed to send worker response to SQS queue " << response_sqs_queue << ": "
+                  << outcome.GetError().GetMessage() << "\n";
+      }
     }
 
     /* We observe a growth in memory usage for consecutive invocations.
@@ -164,7 +202,8 @@ void Function::MemoryAllocationExceptionHandler() {
 }
 
 aws::lambda_runtime::invocation_response Function::HandlerFunction(
-    const aws::lambda_runtime::invocation_request& request) const {
+    const aws::lambda_runtime::invocation_request& request,
+    std::optional<std::shared_ptr<RequestTracker>> request_tracker) const {
   const auto json_value = Aws::Utils::Json::JsonValue(request.payload);
   const auto json_view = json_value.View();
 
@@ -173,7 +212,7 @@ aws::lambda_runtime::invocation_response Function::HandlerFunction(
     return aws::lambda_runtime::invocation_response::success(json_view.WriteCompact(), "application/json");
   }
 
-  return OnHandleRequest(json_view);
+  return OnHandleRequest(json_view, std::move(request_tracker));
 }
 
 }  // namespace skyrise

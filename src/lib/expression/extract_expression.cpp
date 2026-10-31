@@ -50,8 +50,7 @@ std::string ExtractExpression::Description(const DescriptionMode mode) const {
 }
 
 DataType ExtractExpression::GetDataType() const {
-  // Dates are kString, DateComponents could be Ints, but lets leave it at String for now.
-  // TODO(tobodner): Revisit DataType once the ExpressionEvaluator is introduced.
+  // Dates are kString. DateComponents could be Ints, but the ExpressionEvaluator also returns kString.
   return DataType::kString;
 }
 

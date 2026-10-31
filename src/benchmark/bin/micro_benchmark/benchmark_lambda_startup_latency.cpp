@@ -35,7 +35,7 @@ int main(int argc, char* argv[]) {
 
     const cxxopts::ParseResult& parse_result = executable.GetParseResult(argc, argv);
 
-    auto benchmark = std::make_shared<skyrise::LambdaStartupLatencyBenchmark>(
+    auto const benchmark = std::make_shared<skyrise::LambdaStartupLatencyBenchmark>(
         executable.GetCostCalculator(), executable.GetClient().GetS3Client(), executable.GetClient().GetXRayClient(),
         parse_result["function_instance_sizes_mb"].as<std::vector<size_t>>(),
         parse_result["concurrent_instance_counts"].as<std::vector<size_t>>(),

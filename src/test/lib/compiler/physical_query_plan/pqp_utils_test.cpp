@@ -14,11 +14,13 @@ using namespace skyrise::expression_functional;  // NOLINT(google-build-using-na
 namespace skyrise {
 
 class PqpUtilsTest : public ::testing::Test {
- public:
+ protected:
   void SetUp() override {
     const std::vector<ColumnId> dummy_column_ids = {ColumnId{2}, ColumnId{4}};
-    const std::vector<ObjectReference> object_references = {ObjectReference("dummy_bucket", "key1"),
-                                                            ObjectReference("dummy_bucket", "key2")};
+    const std::vector<ObjectReference> object_references = {
+        ObjectReference("dummy_bucket", "key1"),
+        ObjectReference("dummy_bucket", "key2"),
+    };
     import_proxy_a_ = ImportOperatorProxy::Make(object_references, dummy_column_ids);
     import_proxy_b_ = ImportOperatorProxy::Make(object_references, dummy_column_ids);
 
@@ -28,7 +30,6 @@ class PqpUtilsTest : public ::testing::Test {
     b_y_ = PqpColumn_(ColumnId{1}, DataType::kLong, false, "b_y");
   }
 
- protected:
   std::shared_ptr<ImportOperatorProxy> import_proxy_a_;
   std::shared_ptr<ImportOperatorProxy> import_proxy_b_;
 
@@ -45,7 +46,7 @@ TEST_F(PqpUtilsTest, VisitPqp) {
     UnionOperatorProxy::Make(SetOperationMode::kAll),
     FilterOperatorProxy::Make(LessThan_(a_a_, 4)),
     FilterOperatorProxy::Make(Equals_(a_a_, 4)),
-    import_proxy_a_
+    import_proxy_a_,
   };
   // clang-format on
 
@@ -87,7 +88,7 @@ TEST_F(PqpUtilsTest, VisitPqpUpwards) {
     FilterOperatorProxy::Make(GreaterThan_(a_a_, 4)),
     FilterOperatorProxy::Make(LessThan_(a_a_, 4)),
     UnionOperatorProxy::Make(SetOperationMode::kAll),
-    FilterOperatorProxy::Make(Equals_(a_a_, 4))
+    FilterOperatorProxy::Make(Equals_(a_a_, 4)),
   };
   // clang-format on
 
@@ -114,8 +115,8 @@ TEST_F(PqpUtilsTest, PqpFindLeaves) {
   // Based on PqpFindNodesByType test
   std::vector<std::shared_ptr<JoinOperatorPredicate>> secondary_predicates;
   // clang-format off
-  auto pqp =
-  JoinOperatorProxy::Make(JoinMode::kInner, JoinOperatorPredicate_(Equals_(a_a_, b_x_)), secondary_predicates,
+  auto const pqp =
+  JoinOperatorProxy::Make(JoinMode::kInner, JoinOperatorPredicate_(Equals_(a_a_, b_x_)), secondary_predicates, OperatorType::kHashJoin,
     UnionOperatorProxy::Make(SetOperationMode::kAll,
       FilterOperatorProxy::Make(GreaterThan_(a_a_, 700),
         import_proxy_a_),
@@ -134,8 +135,8 @@ TEST_F(PqpUtilsTest, PqpFindLeaves) {
 TEST_F(PqpUtilsTest, PrefixOperatorProxyIdentities) {
   std::vector<std::shared_ptr<JoinOperatorPredicate>> secondary_predicates;
   // clang-format off
-  auto pqp =
-  JoinOperatorProxy::Make(JoinMode::kInner, JoinOperatorPredicate_(Equals_(a_a_, b_x_)), secondary_predicates,
+  auto const pqp =
+  JoinOperatorProxy::Make(JoinMode::kInner, JoinOperatorPredicate_(Equals_(a_a_, b_x_)), secondary_predicates, OperatorType::kHashJoin,
     UnionOperatorProxy::Make(SetOperationMode::kAll,
       FilterOperatorProxy::Make(GreaterThan_(a_a_, 700),
         import_proxy_a_),

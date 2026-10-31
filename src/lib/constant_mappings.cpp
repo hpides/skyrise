@@ -19,15 +19,17 @@ boost::bimap<L, R> MakeBimap(std::initializer_list<typename boost::bimap<L, R>::
 namespace skyrise {
 
 const boost::bimap<AggregateFunction, std::string> kAggregateFunctionToString =
-    MakeBimap<AggregateFunction, std::string>({{AggregateFunction::kAny, "ANY"},
-                                               {AggregateFunction::kAvg, "AVG"},
-                                               {AggregateFunction::kCount, "COUNT"},
-                                               {AggregateFunction::kCountDistinct, "COUNT DISTINCT"},
-                                               {AggregateFunction::kMax, "MAX"},
-                                               {AggregateFunction::kMin, "MIN"},
-                                               {AggregateFunction::kStandardDeviationSample, "STDDEV_SAMP"},
-                                               {AggregateFunction::kStringAgg, "STRING_AGG"},
-                                               {AggregateFunction::kSum, "SUM"}});
+    MakeBimap<AggregateFunction, std::string>({
+        {AggregateFunction::kAny, "ANY"},
+        {AggregateFunction::kAvg, "AVG"},
+        {AggregateFunction::kCount, "COUNT"},
+        {AggregateFunction::kCountDistinct, "COUNT DISTINCT"},
+        {AggregateFunction::kMax, "MAX"},
+        {AggregateFunction::kMin, "MIN"},
+        {AggregateFunction::kStandardDeviationSample, "STDDEV_SAMP"},
+        {AggregateFunction::kStringAgg, "STRING_AGG"},
+        {AggregateFunction::kSum, "SUM"},
+    });
 
 const boost::bimap<ExchangeMode, std::string> kExchangeModeToString = MakeBimap<ExchangeMode, std::string>({
     {ExchangeMode::kFullMerge, "Full Merge"},

@@ -91,7 +91,7 @@ void SerializeValueExpression(Aws::Utils::Json::JsonValue* result, const ValueEx
       result->WithString("value", std::get<std::string>(expression.GetValue()));
       break;
     case DataType::kFloat:
-      result->WithDouble("value", std::get<float>(expression.GetValue()));
+      result->WithDouble("value", static_cast<double>(std::get<float>(expression.GetValue())));
       break;
     case DataType::kDouble:
       result->WithDouble("value", std::get<double>(expression.GetValue()));

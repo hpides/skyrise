@@ -187,7 +187,7 @@ TYPED_TEST(AwsBaseStorageTest, DISABLED_CreateReadDeleteBigObject) {
   EXPECT_FALSE(reader->Close());
 
   // Delete
-  StorageError storage_error = this->storage_->Delete(kFilename);
+  const StorageError storage_error = this->storage_->Delete(kFilename);
   EXPECT_FALSE(storage_error.IsError()) << storage_error.GetMessage();
   this->WaitForObjectToVanish(kFilename);
 }
@@ -218,19 +218,20 @@ TYPED_TEST(AwsBaseStorageTest, CreateReadAsyncDeleteBigObject) {
   this->WaitForObjectToBecomeVisible(kFilename);
 
   auto reader = this->storage_->OpenForReading(kFilename);
-  auto object_buffer = std::make_shared<ObjectBuffer>();
+  auto const object_buffer = std::make_shared<ObjectBuffer>();
 
   // Read
   if (this->storage_ != nullptr) {
-    if (dynamic_cast<DynamoDbStorage*>(this->storage_) != nullptr ||
-        dynamic_cast<FilesystemStorage*>(this->storage_) != nullptr) {
-      // TODO(tobodner): Provide an async read implementation for DynamoDbStorage and FilesystemStorage.
-      EXPECT_ANY_THROW(reader->ReadObjectAsync(object_buffer, std::nullopt));
-    } else {
-      EXPECT_FALSE(reader->ReadObjectAsync(object_buffer, std::nullopt).IsError());
-      auto byte_buffer = object_buffer->Read(0, test_file_size);
-      EXPECT_TRUE(std::find_if(byte_buffer->CharData(), byte_buffer->CharData() + byte_buffer->Size(),
-                               [](char x) { return x != 'x'; }) == byte_buffer->CharData() + byte_buffer->Size());
+    {
+      // Pre-populate the ObjectBuffer with a registered range so that BuildRequestsFromByteRanges issues actual S3
+      // requests instead of returning zero requests (no-op). Storages without an asynchronous implementation
+      // (DynamoDB, filesystem) serve the registered ranges through the synchronous fallback of ObjectReader.
+      auto const byte_buffer = std::make_shared<ByteBuffer>(test_file_size);
+      object_buffer->AddBuffer({{0, test_file_size}, byte_buffer});
+      EXPECT_FALSE(reader->ReadObjectAsync(object_buffer).IsError());
+      auto const read_result = object_buffer->Read(0, test_file_size);
+      EXPECT_TRUE(std::find_if(read_result->CharData(), read_result->CharData() + read_result->Size(),
+                               [](char x) { return x != 'x'; }) == read_result->CharData() + read_result->Size());
       EXPECT_FALSE(reader->Close());
     }
   }
@@ -238,6 +239,26 @@ TYPED_TEST(AwsBaseStorageTest, CreateReadAsyncDeleteBigObject) {
   // Delete
   EXPECT_FALSE(this->storage_->Delete(kFilename));
   this->WaitForObjectToVanish(kFilename);
+}
+
+TYPED_TEST(AwsBaseStorageTest, AsyncReadRejectsShortBoundedResponse) {
+  const std::string filename = "short_range.txt";
+  const std::string content = "abcd";
+  auto writer = this->storage_->OpenForWriting(filename);
+  ASSERT_FALSE(writer->Write(content.data(), content.size()).IsError());
+  ASSERT_FALSE(writer->Close().IsError());
+  this->WaitForObjectToBecomeVisible(filename);
+
+  auto reader = this->storage_->OpenForReading(filename);
+  const auto buffer = std::make_shared<ObjectBuffer>();
+  const auto bytes = std::make_shared<ByteBuffer>();
+  buffer->AddBuffer({{0, content.size() + 4}, bytes});
+  EXPECT_EQ(reader->ReadObjectAsync(buffer).GetType(), StorageErrorType::kIOError);
+  EXPECT_EQ(bytes->Size(), content.size());
+  EXPECT_FALSE(reader->Close().IsError());
+
+  EXPECT_FALSE(this->storage_->Delete(filename).IsError());
+  this->WaitForObjectToVanish(filename);
 }
 
 TYPED_TEST(AwsBaseStorageTest, ListObjects) {
@@ -260,7 +281,7 @@ TYPED_TEST(AwsBaseStorageTest, ListObjects) {
   this->WaitForObjectToBecomeVisible(kFilename1);
   this->WaitForObjectToBecomeVisible(kFilename2);
 
-  auto list_result = this->storage_->List();
+  auto const list_result = this->storage_->List();
   const std::vector<ObjectStatus>& list = list_result.first;
   const StorageError& error = list_result.second;
 

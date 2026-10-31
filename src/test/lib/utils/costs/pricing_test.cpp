@@ -80,10 +80,26 @@ TEST_F(AwsPricingTest, PricingXray) {
   EXPECT_EQ(xray_pricing_1->price_per_accessed_trace, xray_pricing_2->price_per_accessed_trace);
 }
 
+// Fences a silent-$0 regression: the SQS usage-type keys (Requests-RBP / -FIFO-RBP / -Fair-RBP) must actually resolve
+// against the AWS Pricing API for the client region, so the standard-request price is non-zero. If the keys ever stop
+// matching, the graceful-zero fallback would report $0 and this test would catch it. (The fallback itself keeps a
+// missing key from crashing the whole Pricing object.)
+TEST_F(AwsPricingTest, PricingSqs) {
+  const Pricing pricing(client_.GetPricingClient(), client_.GetClientRegion());
+
+  const auto& sqs_pricing_1 = pricing.GetSqsPricing();
+
+  EXPECT_GT(sqs_pricing_1->price_standard_requests, 0);
+
+  const auto& sqs_pricing_2 = pricing.GetSqsPricing();
+  EXPECT_EQ(sqs_pricing_1->price_standard_requests, sqs_pricing_2->price_standard_requests);
+}
+
 TEST_F(AwsPricingTest, DifferentPricingRegions) {
-  const std::vector<std::string> pricing_regions = {Aws::Region::US_EAST_2, Aws::Region::US_WEST_1,
-                                                    Aws::Region::EU_CENTRAL_1, Aws::Region::EU_WEST_1,
-                                                    Aws::Region::AF_SOUTH_1};
+  const std::vector<std::string> pricing_regions = {
+      Aws::Region::US_EAST_2, Aws::Region::US_WEST_1,  Aws::Region::EU_CENTRAL_1,
+      Aws::Region::EU_WEST_1, Aws::Region::AF_SOUTH_1,
+  };
 
   for (const auto& pricing_region : pricing_regions) {
     const Pricing pricing(client_.GetPricingClient(), pricing_region);
@@ -95,7 +111,7 @@ TEST_F(AwsPricingTest, DifferentPricingRegions) {
 
 TEST_P(AwsPricingTest, PricingEc2) {
   const auto [price, instance_type] = GetParam();
-  Pricing pricing(client_.GetPricingClient(), client_.GetClientRegion());
+  const Pricing pricing(client_.GetPricingClient(), client_.GetClientRegion());
   const auto& ec2_pricing = pricing.GetEc2Pricing(instance_type);
 
   EXPECT_EQ(ec2_pricing->price_per_hour, price);

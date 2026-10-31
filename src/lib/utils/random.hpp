@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <functional>
 #include <random>
 
@@ -14,9 +15,8 @@ T RandomGenerator(uint32_t seed = 0) {
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init,hicpp-member-init)
   std::array<std::seed_seq::result_type, seeds_length> seeds;
   if (seed != 0) {
-    std::generate(seeds.begin(), seeds.end(), [&]() {
-      // NOLINTNEXTLINE(hicpp-signed-bitwise)
-      seed = (seed << 1) | (seed >> (-1 & 31));
+    std::generate(seeds.begin(), seeds.end(), [&] {
+      seed = std::rotl(seed, 1);
       return seed;
     });
   } else {

@@ -75,7 +75,7 @@ std::shared_ptr<const TableSchema> TableSchemaFromGlueTable(const Aws::Glue::Mod
       const std::vector<ColumnId> column_ids =
           JsonArrayToVector<ColumnId>(key_constraint_json.GetArray(kKeyConstraintColumnIdsKey));
       const auto type = magic_enum::enum_cast<KeyConstraintType>(key_constraint_json.GetString(kKeyConstraintTypeKey));
-      auto key_constraint =
+      auto const key_constraint =
           TableKeyConstraint(std::unordered_set<ColumnId>(column_ids.begin(), column_ids.end()), type.value());
 
       table_schema->AddKeyConstraint(key_constraint);
@@ -154,16 +154,18 @@ std::shared_ptr<GlueCatalog::TableMetadata> GlueCatalog::ToTableMetadata(const A
   std::shared_ptr<const ObjectReference> manifest;
   const auto potential_manifest = table_parameter.find(kManifestRootKey);
   if (potential_manifest != table_parameter.cend()) {
-    auto reference = ObjectReference(Aws::Utils::Json::JsonValue(potential_manifest->second));
+    auto const reference = ObjectReference(Aws::Utils::Json::JsonValue(potential_manifest->second));
     manifest = std::make_shared<ObjectReference>(reference);
   }
 
-  return std::make_shared<TableMetadata>(TableMetadata{.table_name = glue_table.GetName(),
-                                                       .table_version = glue_table.GetVersionId(),
-                                                       .table_schema = table_schema,
-                                                       .location = location,
-                                                       .manifest = manifest,
-                                                       .partitions = {}});
+  return std::make_shared<TableMetadata>(TableMetadata{
+      .table_name = glue_table.GetName(),
+      .table_version = glue_table.GetVersionId(),
+      .table_schema = table_schema,
+      .location = location,
+      .manifest = manifest,
+      .partitions = {},
+  });
 }
 
 const std::shared_ptr<GlueCatalog::TableMetadata>& GlueCatalog::LoadTableMetadata(const std::string& table_name) const {
@@ -173,8 +175,8 @@ const std::shared_ptr<GlueCatalog::TableMetadata>& GlueCatalog::LoadTableMetadat
     return potential_table->second;
   }
 
-  auto glue_table = GlueTableSchema(glue_client_, database_name_, lc_table_name);
-  auto table = ToTableMetadata(glue_table);
+  auto const glue_table = GlueTableSchema(glue_client_, database_name_, lc_table_name);
+  auto const table = ToTableMetadata(glue_table);
 
   return cache_.emplace(table->table_name, table).first->second;
 }
@@ -185,7 +187,7 @@ void GlueCatalog::DeleteDatabase() {
   cache_.clear();
 }
 
-std::string GlueCatalog::GetDatabaseName() const { return database_name_; };
+std::string GlueCatalog::GetDatabaseName() const { return database_name_; }
 
 void GlueCatalog::AddTableMetadata(const std::string& table_name,
                                    const std::shared_ptr<const TableSchema>& table_schema,
@@ -239,8 +241,8 @@ void GlueCatalog::AddTableManifest(const std::string& table_name, const ObjectRe
 
   // We need the newest version of the table to update it.
   const auto table = GlueTableSchema(glue_client_, database_name_, table_name);
-  auto input = Aws::Glue::Model::TableInput(table.Jsonize())
-                   .AddParameters(kManifestRootKey, manifest.Serialize().View().WriteCompact());
+  auto const input = Aws::Glue::Model::TableInput(table.Jsonize())
+                         .AddParameters(kManifestRootKey, manifest.Serialize().View().WriteCompact());
 
   UpdateGlueTableSchema(glue_client_, database_name_, input);
 }

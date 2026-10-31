@@ -50,7 +50,7 @@ class FormatReaderFactory : public AbstractChunkReaderFactory {
     return std::make_shared<Formatter>(source, object_size, configuration_);
   }
 
-  const typename Formatter::Configuration& Configuration() const { return configuration_; };
+  const typename Formatter::Configuration& Configuration() const { return configuration_; }
 
  private:
   typename Formatter::Configuration configuration_;

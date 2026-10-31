@@ -41,14 +41,18 @@ LambdaStartupThroughputBenchmark::LambdaStartupThroughputBenchmark(
 
           benchmark_configs_.emplace_back(
               LambdaStartupBenchmarkParameters{
-                  .base_parameters = {.function_instance_size_mb = function_instance_size_mb,
-                                      .concurrent_instance_count = concurrent_instance_count,
-                                      .repetition_count = repetition_count,
-                                      .after_repetition_delay_min = 0},
+                  .base_parameters =
+                      {
+                          .function_instance_size_mb = function_instance_size_mb,
+                          .concurrent_instance_count = concurrent_instance_count,
+                          .repetition_count = repetition_count,
+                          .after_repetition_delay_min = 0,
+                      },
                   .package_name = "",
                   .payload_size_bytes = payload_byte_size,
                   .is_event = is_event,
-                  .is_warm = Warmup::kNo},
+                  .is_warm = Warmup::kNo,
+              },
               config);
         }
       }

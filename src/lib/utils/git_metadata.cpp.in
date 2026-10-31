@@ -1,12 +1,14 @@
 /**
  * Taken and modified from our third party submodule cmake-git-version-tracking
  */
-#include "git_metadata.hpp"
+#include "utils/git_metadata.hpp"
 
 bool GitMetadata::HasUncommittedChanges() {
     return @GIT_IS_DIRTY@;
 }
 
+// The caller passes this value to an AWS API that requires an owning string.
+// NOLINTNEXTLINE(modernize-use-string-view)
 std::string GitMetadata::CommitSha1() {
     return "@GIT_HEAD_SHA1@";
 }

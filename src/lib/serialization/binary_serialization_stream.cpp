@@ -34,7 +34,7 @@ BinarySerializationStream& BinarySerializationStream::operator>>(bool& value) {
 }
 
 BinarySerializationStream& BinarySerializationStream::operator<<(const std::string& value) {
-  auto string_length = static_cast<int64_t>(value.size());
+  auto const string_length = static_cast<int64_t>(value.size());
   *this << string_length;
   io_->write(value.c_str(), string_length);
   return *this;

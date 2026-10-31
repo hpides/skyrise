@@ -87,7 +87,7 @@ class LambdaBenchmarkRepetitionResult {
   std::string end_timestamp_;
   const size_t concurrent_invocation_count_;
   std::vector<LambdaInvocationResult> invocation_results_;
-  long double warmup_cost_usd_{0.0};
+  long double warmup_cost_usd_{0.0L};
 };
 
 class LambdaBenchmarkResult : public AbstractBenchmarkResult {
@@ -126,7 +126,7 @@ class LambdaBenchmarkResult : public AbstractBenchmarkResult {
   const size_t repetition_count_;
   std::vector<LambdaBenchmarkRepetitionResult> repetition_results_;
   const std::shared_ptr<const CostCalculator> cost_calculator_;
-  long double trace_cost_usd_{0.0};
+  long double trace_cost_usd_{0.0L};
 };
 
 }  // namespace skyrise

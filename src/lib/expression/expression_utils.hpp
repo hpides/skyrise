@@ -51,7 +51,7 @@ void VisitExpression(Expression& expression, Visitor visitor) {
     expression_queue.pop();
 
     if (visitor(expression_reference.Get()) == ExpressionVisitation::kVisitArguments) {
-      for (auto& argument : expression_reference.Get()->parameters_) {
+      for (auto& argument : expression_reference.Get()->arguments_) {
         expression_queue.push(argument);
       }
     }

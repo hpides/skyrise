@@ -21,12 +21,16 @@ class AliasOperatorTest : public ::testing::Test {
     const auto value_segment_double = std::make_shared<ValueSegment<double>>(std::move(values_double));
     const auto value_segment_string = std::make_shared<ValueSegment<std::string>>(std::move(values_string));
     segments_ = {value_segment_int, value_segment_double, value_segment_string};
-    std::vector<std::shared_ptr<Chunk>> chunks = {std::make_shared<Chunk>(segments_),
-                                                  std::make_shared<Chunk>(segments_)};
+    std::vector<std::shared_ptr<Chunk>> chunks = {
+        std::make_shared<Chunk>(segments_),
+        std::make_shared<Chunk>(segments_),
+    };
 
-    const TableColumnDefinitions definitions = {TableColumnDefinition("a", DataType::kInt, false),
-                                                TableColumnDefinition("b", DataType::kDouble, false),
-                                                TableColumnDefinition("c", DataType::kString, true)};
+    const TableColumnDefinitions definitions = {
+        TableColumnDefinition("a", DataType::kInt, false),
+        TableColumnDefinition("b", DataType::kDouble, false),
+        TableColumnDefinition("c", DataType::kString, true),
+    };
     table_ = std::make_shared<Table>(definitions, std::move(chunks));
     table_wrapper_ = std::make_shared<TableWrapper>(table_);
 

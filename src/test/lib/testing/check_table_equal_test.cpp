@@ -10,6 +10,7 @@ namespace skyrise {
 class TableVerificationTest : public ::testing::Test {
   using Chunks = std::vector<std::shared_ptr<Chunk>>;
 
+ protected:
   void SetUp() override {
     expected_schema_ = GenerateAllTypeColumnDefinition();
     equal_schema_ = GenerateAllTypeColumnDefinition();
@@ -40,7 +41,6 @@ class TableVerificationTest : public ::testing::Test {
         4, std::make_shared<ValueSegment<std::string>>(std::move(new_value_string)));
   }
 
- protected:
   static TableColumnDefinitions GenerateAllTypeColumnDefinition() {
     auto table_definitions = TableColumnDefinitions();
     table_definitions.emplace_back("L_ORDERKEY", DataType::kLong, false);

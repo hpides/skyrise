@@ -1,6 +1,7 @@
 #include "orc_reader.hpp"
 
 #include <arrow/array.h>
+#include <arrow/compute/initialize.h>
 #include <arrow/dataset/file_orc.h>
 #include <arrow/record_batch.h>
 
@@ -9,22 +10,26 @@ namespace skyrise {
 OrcFormatReader::OrcFormatReader(std::shared_ptr<ObjectBuffer> source, size_t object_size,
                                  const Configuration& configuration)
     : configuration_(configuration) {
-  auto proxy = std::make_shared<OrcInputProxy>(std::move(source), object_size);
+  const auto compute_status = arrow::compute::Initialize();
+  Assert(compute_status.ok(), compute_status.ToString());
+
+  auto const proxy = std::make_shared<OrcInputProxy>(std::move(source), object_size);
   try {
-    auto file_source = arrow::dataset::FileSource(proxy);
-    auto orc_format = std::make_shared<arrow::dataset::OrcFileFormat>();
+    auto const file_source = arrow::dataset::FileSource(proxy);
+    auto const orc_format = std::make_shared<arrow::dataset::OrcFileFormat>();
     auto maybe_fragment = orc_format->MakeFragment(file_source);
     Assert(maybe_fragment.ok(), maybe_fragment.status().message());
     std::shared_ptr<arrow::dataset::Fragment> fragment = maybe_fragment.ValueUnsafe();
 
-    auto scan_options = std::make_shared<arrow::dataset::ScanOptions>();
+    auto const scan_options = std::make_shared<arrow::dataset::ScanOptions>();
     scan_options->use_threads = false;
     scan_options->batch_size = kChunkDefaultSize;
 
     auto maybe_orc_schema = orc_format->Inspect(file_source);
     Assert(maybe_orc_schema.ok(), maybe_orc_schema.status().message());
-    auto orc_schema = maybe_orc_schema.ValueOrDie();
-    auto scan_builder = std::make_shared<arrow::dataset::ScannerBuilder>(orc_schema, std::move(fragment), scan_options);
+    const auto& orc_schema = maybe_orc_schema.ValueOrDie();
+    auto const scan_builder =
+        std::make_shared<arrow::dataset::ScannerBuilder>(orc_schema, std::move(fragment), scan_options);
 
     // Push down any available projections.
     if (configuration_.include_columns.has_value()) {
@@ -140,7 +145,7 @@ std::shared_ptr<AbstractSegment> OrcFormatReader::ProcessArrowColumnToTypedSegme
 
 template <typename BasicType, typename ArrowArrayType>
 std::shared_ptr<AbstractSegment> OrcFormatReader::ArrowColumnToTypedSegment(std::shared_ptr<arrow::Array>& column) {
-  auto arrow_array = std::static_pointer_cast<ArrowArrayType>(column);
+  auto const arrow_array = std::static_pointer_cast<ArrowArrayType>(column);
   std::vector<BasicType> values;
 
   const int64_t length = column->length();

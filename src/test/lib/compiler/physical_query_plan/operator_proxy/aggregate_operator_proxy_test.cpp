@@ -16,7 +16,7 @@ namespace skyrise {
 using namespace skyrise::expression_functional;
 
 class AggregateOperatorProxyTest : public ::testing::Test {
- public:
+ protected:
   void SetUp() override {
     group_by_column_ids_ = {ColumnId{0}};
 
@@ -27,7 +27,6 @@ class AggregateOperatorProxyTest : public ::testing::Test {
     aggregates_ = ExpressionVector_(Sum_(b_), Avg_(c_));
   }
 
- protected:
   std::shared_ptr<PqpColumnExpression> a_, b_, c_;
   std::vector<ColumnId> group_by_column_ids_;
   std::vector<std::shared_ptr<AbstractExpression>> aggregates_;

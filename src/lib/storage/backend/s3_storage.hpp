@@ -74,7 +74,7 @@ class S3ObjectWriter : public ObjectWriter {
   StorageError Write(const char* data, size_t length) override;
   StorageError Close() override;
 
-  S3ObjectWriterStatistics GetRequestStatistics() { return statistics_; }
+  S3ObjectWriterStatistics GetRequestStatistics() const { return statistics_; }
 
  private:
   static constexpr size_t kMultipartThresholdBytes = 16_MB;
@@ -102,9 +102,7 @@ class S3ObjectReader : public ObjectReader {
   S3ObjectReader(const S3ObjectReader&) = delete;
 
   StorageError Read(size_t first_byte, size_t last_byte, ByteBuffer* buffer) override;
-  StorageError ReadObjectAsync(
-      const std::shared_ptr<ObjectBuffer>& buffer,
-      std::optional<std::vector<std::pair<size_t, size_t>>> ranges_optional = std::nullopt) override;
+  StorageError ReadObjectAsync(const std::shared_ptr<ObjectBuffer>& buffer) override;
   StorageError ReadTail(size_t num_last_bytes, ByteBuffer* buffer) override;
   const ObjectStatus& GetStatus() override;
   StorageError Close() override;
@@ -117,11 +115,20 @@ class S3ObjectReader : public ObjectReader {
 
   Aws::S3::Model::GetObjectRequest CreateGetObjectRequest(ByteBuffer* buffer, const std::string& range = "");
   StorageError ProcessGetObjectRequest(const Aws::S3::Model::GetObjectRequest& request);
-  StorageError ProcessGetObjectRequestsAsync(
-      const std::shared_ptr<std::vector<Aws::S3::Model::GetObjectRequest>>& requests);
 
-  std::shared_ptr<std::vector<Aws::S3::Model::GetObjectRequest>> BuildRequestsFromByteRanges(
-      const std::vector<std::pair<size_t, size_t>>& ranges, const std::shared_ptr<ObjectBuffer>& buffer);
+  // Pairs an async GetObject request with the buffer it streams into and, for bounded ranges, the number of bytes the
+  // range is expected to yield. expected_size is std::nullopt for full-object reads (kLastByteInFile), whose size is
+  // not known a priori. Used to validate the streamed body length in the async callback.
+  struct AsyncGetObjectRequest {
+    Aws::S3::Model::GetObjectRequest request;
+    ByteBuffer* buffer = nullptr;
+    std::optional<size_t> expected_size;
+  };
+
+  StorageError ProcessGetObjectRequestsAsync(const std::shared_ptr<std::vector<AsyncGetObjectRequest>>& requests);
+
+  std::shared_ptr<std::vector<AsyncGetObjectRequest>> BuildRequestsFromByteRanges(
+      const std::shared_ptr<ObjectBuffer>& buffer);
 
   std::shared_ptr<const Aws::S3::S3Client> client_;
   const std::string bucket_;

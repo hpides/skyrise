@@ -19,7 +19,7 @@ namespace skyrise {
 using namespace skyrise::expression_functional;  // NOLINT(google-build-using-namespace)
 
 class PqpPipelineTest : public ::testing::Test {
- public:
+ protected:
   void SetUp() override {
     import_objects_.emplace_back("bucket_a", "obj.orc");
     column_ids_ = {ColumnId{0}, ColumnId{1}};
@@ -38,7 +38,6 @@ class PqpPipelineTest : public ::testing::Test {
     pipeline_ = std::make_shared<PqpPipeline>(kPipelineIdentity, pipeline_plan_);
   }
 
- protected:
   inline static const std::string kPipelineIdentity = "p_1";
   inline static const std::string kImportIdentity = "custom_import_identity";
   std::shared_ptr<AbstractOperatorProxy> pipeline_plan_;
@@ -61,6 +60,9 @@ TEST_F(PqpPipelineTest, PrefixOperatorProxyIdentities) {
 }
 
 TEST_F(PqpPipelineTest, ValidateFragmentDefinitions) {
+  if constexpr (!SKYRISE_DEBUG) {
+    GTEST_SKIP() << "Fragment definition validation is only enabled in Debug builds.";
+  }
   ASSERT_TRUE(pipeline_->FragmentDefinitions().empty());
   std::unordered_map<std::string, std::vector<ObjectReference>> identity_to_objects;
 
@@ -91,11 +93,11 @@ TEST_F(PqpPipelineTest, AddFragmentDefinitions) {
 }
 
 TEST_F(PqpPipelineTest, PredecessorSuccessorManagement) {
-  auto p_1 = std::make_shared<PqpPipeline>("p_1", pipeline_plan_);
+  auto const p_1 = std::make_shared<PqpPipeline>("p_1", pipeline_plan_);
   EXPECT_EQ(p_1->Predecessors().size(), 0);
   EXPECT_EQ(p_1->Successors().size(), 0);
 
-  auto p_2 = std::make_shared<PqpPipeline>("p_2", pipeline_plan_);
+  auto const p_2 = std::make_shared<PqpPipeline>("p_2", pipeline_plan_);
   p_1->SetAsPredecessorOf(p_2);
   EXPECT_EQ(p_1->Predecessors().size(), 0);
   EXPECT_EQ(p_1->Successors().size(), 1);
@@ -103,7 +105,7 @@ TEST_F(PqpPipelineTest, PredecessorSuccessorManagement) {
   EXPECT_EQ(p_2->Predecessors().size(), 1);
   EXPECT_EQ(p_2->Predecessors().at(0).lock(), p_1);
 
-  auto p_3 = std::make_shared<PqpPipeline>("p_3", pipeline_plan_);
+  auto const p_3 = std::make_shared<PqpPipeline>("p_3", pipeline_plan_);
   p_1->SetAsPredecessorOf(p_3);
   p_2->SetAsPredecessorOf(p_3);
   EXPECT_TRUE(p_1->Predecessors().empty());
@@ -151,7 +153,7 @@ TEST_F(PqpPipelineTest, ResultCacheHashWithPredecessors) {
   EXPECT_EQ(p_1_hash, p_2_hash_synthetic);
   EXPECT_NE(p_2_hash, p_2_hash_synthetic);
 
-  auto p_3 = std::make_shared<PqpPipeline>("p_3", ExportOperatorProxy::Dummy(pipeline_plan_));
+  auto const p_3 = std::make_shared<PqpPipeline>("p_3", ExportOperatorProxy::Dummy(pipeline_plan_));
   p_2->SetAsPredecessorOf(p_3);
   const size_t p_3_hash = p_3->ResultCacheHash();
   const size_t p_3_hash_synthetic = p_3->ResultCacheHash(true);
@@ -164,7 +166,7 @@ TEST_F(PqpPipelineTest, ResultCacheHashWithPredecessors) {
   p_3->SetSynthetic(true);
   EXPECT_EQ(p_1_hash, p_3->ResultCacheHash(true));
 
-  auto p_4 = std::make_shared<PqpPipeline>("p_4", ExportOperatorProxy::Dummy(pipeline_plan_));
+  auto const p_4 = std::make_shared<PqpPipeline>("p_4", ExportOperatorProxy::Dummy(pipeline_plan_));
   p_3->SetAsPredecessorOf(p_4);
   EXPECT_EQ(p_3_hash_synthetic, p_4->ResultCacheHash(true));
 }

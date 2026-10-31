@@ -66,7 +66,7 @@ TEST_F(PartitionedChunkWriterTest, WriteTable) {
   PartitionedChunkWriter writer(config_, storage);
   writer.Initialize(schema_);
 
-  auto producer = [&]() {
+  auto const producer = [&] {
     for (size_t i = 0; i < kNumChunksPerTask; ++i) {
       writer.ProcessChunk(chunk_);
     }
@@ -103,7 +103,7 @@ TEST_F(PartitionedChunkWriterTest, WriteTableErrorCase) {
   PartitionedChunkWriter writer(config_, storage);
   writer.Initialize(schema_);
 
-  auto producer = [&]() {
+  auto const producer = [&] {
     for (size_t i = 0; i < kNumChunksPerTask; ++i) {
       writer.ProcessChunk(chunk_);
     }

@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 # Licensed to the Apache Software Foundation (ASF) under one
 # or more contributor license agreements.  See the NOTICE file
 # distributed with this work for additional information
@@ -63,7 +63,7 @@ if __name__ == "__main__":
     parser.add_argument("--as_git_hook",
                         default=False,
                         action="store_true",
-                        help="If specified, will only re-format files "
+                        help="If specified, will only check files "
                         "that are currently staged in Git, defaults "
                         "to %(default)s. Intended for use as a Git "
                         "pre-commit hook")
@@ -86,12 +86,17 @@ if __name__ == "__main__":
         formatted_filenames.append(str(path))
 
     if arguments.as_git_hook:
-        arguments.fix = True
+        arguments.fix = False
         arguments.quiet = True
-        repository_root = subprocess.getoutput("git rev-parse --show-toplevel")
-        git_diff_files = subprocess.getoutput("git diff --name-only --cached")
-        staged_filenames = ["{}/{}".format(repository_root, filename) for filename in git_diff_files.splitlines()]
+        repository_root = subprocess.check_output(['git', 'rev-parse', '--show-toplevel'], text=True).strip()
+        git_diff_files = subprocess.check_output(['git', 'diff', '--name-only', '--cached', '--diff-filter=ACMR', '-z'],
+                                                 text=True)
+        staged_filenames = [f"{repository_root}/{filename}" for filename in git_diff_files.split('\0') if filename]
         formatted_filenames = [filename for filename in formatted_filenames if filename in staged_filenames]
+        unstaged = subprocess.check_output(['git', 'diff', '--name-only', '-z'], text=True).split('\0')
+        if any(f"{repository_root}/{filename}" in formatted_filenames for filename in unstaged if filename):
+            sys.exit(
+                'Formatting hook: staged C++ files also have unstaged changes. Stage or stash those changes first.')
 
     if arguments.fix:
         if not arguments.quiet:
@@ -101,9 +106,6 @@ if __name__ == "__main__":
         # 16 files. Wait for all processes to complete
         results = lintutils.run_parallel(
             [[arguments.clang_format_binary, "-i"] + some for some in lintutils.chunk(formatted_filenames, 16)])
-
-        if arguments.as_git_hook:
-            subprocess.getoutput("git add {}".format(" ".join(formatted_filenames)))
 
         for returncode, stdout, stderr in results:
             # if any clang-format reported a parse error, bubble it

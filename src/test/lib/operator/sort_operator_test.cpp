@@ -23,15 +23,18 @@ class SortOperatorTest : public ::testing::Test {
     const auto value_segment_string = std::make_shared<ValueSegment<std::string>>(std::move(values_string));
 
     std::vector<std::shared_ptr<Chunk>> chunks = {
-        std::make_shared<Chunk>(Segments({value_segment_int, value_segment_double, value_segment_string}))};
+        std::make_shared<Chunk>(Segments({value_segment_int, value_segment_double, value_segment_string})),
+    };
 
-    const TableColumnDefinitions definitions = {TableColumnDefinition("a", DataType::kInt, false),
-                                                TableColumnDefinition("b", DataType::kDouble, false),
-                                                TableColumnDefinition("c", DataType::kString, false)};
+    const TableColumnDefinitions definitions = {
+        TableColumnDefinition("a", DataType::kInt, false),
+        TableColumnDefinition("b", DataType::kDouble, false),
+        TableColumnDefinition("c", DataType::kString, false),
+    };
     table_ = std::make_shared<Table>(definitions, std::move(chunks));
 
     operator_execution_context_ = std::make_shared<OperatorExecutionContext>(
-        nullptr, nullptr, []() { return std::make_shared<FragmentScheduler>(); });
+        nullptr, nullptr, [] { return std::make_shared<FragmentScheduler>(); });
   }
 
   template <typename T>
@@ -49,7 +52,7 @@ class SortOperatorTest : public ::testing::Test {
   }
 
   std::shared_ptr<const skyrise::Table> GetSortedTable(std::vector<SortColumnDefinition>&& sort_definition) {
-    auto mock_input_operator = std::make_shared<TableWrapper>(table_);
+    auto const mock_input_operator = std::make_shared<TableWrapper>(table_);
     mock_input_operator->Execute();
 
     const auto sort_operator = std::make_shared<SortOperator>(mock_input_operator, std::move(sort_definition));
@@ -61,6 +64,19 @@ class SortOperatorTest : public ::testing::Test {
   std::shared_ptr<Table> table_;
   std::shared_ptr<OperatorExecutionContext> operator_execution_context_;
 };
+
+TEST_F(SortOperatorTest, NameAndSortDefinitionsGetters) {
+  const std::vector<SortColumnDefinition> sort_defs = {
+      SortColumnDefinition(0, SortMode::kAscending),
+      SortColumnDefinition(1, SortMode::kDescending),
+  };
+  auto const mock_input = std::make_shared<TableWrapper>(table_);
+  mock_input->Execute();
+  const auto sort_op = std::make_shared<SortOperator>(mock_input, sort_defs);
+
+  EXPECT_EQ(sort_op->Name(), "Sort");
+  EXPECT_EQ(sort_op->SortDefinitions(), sort_defs);
+}
 
 TEST_F(SortOperatorTest, SortBySingleColumnAscending) {
   const auto chunk = GetSortedTable({SortColumnDefinition(1, SortMode::kAscending)})->GetChunk(0);
@@ -118,7 +134,7 @@ TEST_F(SortOperatorTest, SortLargeMultiChunkTable) {
   const auto table = std::make_shared<Table>(definitions, std::move(chunks));
   EXPECT_EQ(table->ChunkCount(), input_chunk_count);
 
-  auto mock_input_operator = std::make_shared<TableWrapper>(table);
+  auto const mock_input_operator = std::make_shared<TableWrapper>(table);
   mock_input_operator->Execute();
 
   // (3) Create and run SortOperator.
@@ -144,6 +160,32 @@ TEST_F(SortOperatorTest, SortLargeMultiChunkTable) {
       ++expected_value;
     }
   }
+}
+
+// Regression: sorting a table whose column is declared nullable at the SCHEMA level but is physically backed by a
+// value-only ValueSegment (IsNullable()==false, no null vector) must not crash. Such segments are produced by
+// aggregate/import results re-materialized without nulls (this is exactly TPC-H Q3 pipeline-6, which sorts a
+// re-imported SUM aggregate). MaterializeOutputTable previously gated its NullValues() read on the table-level
+// nullability flag; NullValues() dereferences the null-vector optional unconditionally, so that was an out-of-bounds
+// read (SIGSEGV in release, ASan SEGV in debug). The guard must be the segment's own IsNullable().
+TEST_F(SortOperatorTest, SortNullableSchemaWithValueOnlySegment) {
+  std::vector<double> revenue = {3.5, 1.0, 9.25, 2.0, 7.0};
+  // Value-only segment: no null vector, so IsNullable() == false ...
+  const auto revenue_segment = std::make_shared<ValueSegment<double>>(std::move(revenue));
+  std::vector<std::shared_ptr<Chunk>> chunks = {std::make_shared<Chunk>(Segments({revenue_segment}))};
+  // ... while the schema declares the column nullable.
+  const TableColumnDefinitions definitions = {TableColumnDefinition("revenue", DataType::kDouble, true)};
+  const auto nullable_schema_table = std::make_shared<Table>(definitions, std::move(chunks));
+
+  auto const wrapper = std::make_shared<TableWrapper>(nullable_schema_table);
+  wrapper->Execute();
+  const auto sort_operator =
+      std::make_shared<SortOperator>(wrapper, std::vector<SortColumnDefinition>{SortColumnDefinition(0)});
+  ASSERT_NO_THROW(sort_operator->Execute(operator_execution_context_));
+
+  const auto output = sort_operator->GetOutput();
+  ASSERT_EQ(output->RowCount(), 5u);
+  SegmentIsEqual<double>(output->GetChunk(0)->GetSegment(0), {1.0, 2.0, 3.5, 7.0, 9.25});
 }
 
 }  // namespace skyrise

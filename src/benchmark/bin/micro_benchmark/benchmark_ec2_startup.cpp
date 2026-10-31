@@ -20,7 +20,7 @@ int main(int argc, char* argv[]) {
 
     const cxxopts::ParseResult& parse_result = executable.GetParseResult(argc, argv);
 
-    auto benchmark = std::make_shared<skyrise::Ec2StartupBenchmark>(
+    auto const benchmark = std::make_shared<skyrise::Ec2StartupBenchmark>(
         skyrise::Ec2BenchmarkConfig::ParseInstanceTypes(parse_result["instance_types"].as<std::vector<std::string>>()),
         parse_result["concurrent_instance_counts"].as<std::vector<size_t>>(),
         parse_result["repetition_count"].as<size_t>(), parse_result["warmup_flag"].as<bool>());

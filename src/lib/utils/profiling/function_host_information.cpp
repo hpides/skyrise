@@ -12,9 +12,9 @@ namespace skyrise {
 NetworkInterface NetworkInterface::GetFirstInterface() {
   ifaddrs* interface_addresses = nullptr;
   if (getifaddrs(&interface_addresses) == 0) {
-    return {std::shared_ptr<ifaddrs>(interface_addresses, [](ifaddrs* p) { freeifaddrs(p); })};
+    return NetworkInterface{std::shared_ptr<ifaddrs>(interface_addresses, [](ifaddrs* p) { freeifaddrs(p); })};
   }
-  return {nullptr};
+  return NetworkInterface{nullptr};
 }
 
 NetworkInterface NetworkInterface::Next() {
@@ -46,28 +46,34 @@ FunctionHostInformationIdentification FunctionHostInformationCollector::CollectI
 }
 
 FunctionHostInformationEnvironment FunctionHostInformationCollector::CollectInformationEnvironment() {
-  return {.operating_system_details = OperatingSystemDetails(),
-          .file_system_details = FileSystemDetails(),
-          .boot_time_seconds = BootTimeSeconds(),
-          .uptime_seconds = UptimeSeconds()};
+  return {
+      .operating_system_details = OperatingSystemDetails(),
+      .file_system_details = FileSystemDetails(),
+      .boot_time_seconds = BootTimeSeconds(),
+      .uptime_seconds = UptimeSeconds(),
+  };
 }
 
 FunctionHostInformationResources FunctionHostInformationCollector::CollectInformationResources() {
   const auto cpu_info = CpuInformation();
-  return {.cpu_count = cpu_info.cpu_count,
-          .cpu_model = cpu_info.cpu_model,
-          .cpu_features = cpu_info.cpu_features,
-          .ram_size_mb = RamSizeMb()};
+  return {
+      .cpu_count = cpu_info.cpu_count,
+      .cpu_model = cpu_info.cpu_model,
+      .cpu_features = cpu_info.cpu_features,
+      .ram_size_mb = RamSizeMb(),
+  };
 }
 
 FunctionHostInformationResourceUsage FunctionHostInformationCollector::CollectInformationResourceUsage() {
   const SystemMemoryUsage system_memory = GetSystemMemoryUsage();
   const ProcessMemoryUsage process_memory = GetProcessMemoryUsage();
 
-  return {.process_used_memory_in_ram_kb = process_memory.physical_memory_kb,
-          .process_used_memory_kb = process_memory.virtual_memory_kb,
-          .system_available_memory_kb = system_memory.available_memory_kb,
-          .system_free_memory_kb = system_memory.free_memory_kb};
+  return {
+      .process_used_memory_in_ram_kb = process_memory.physical_memory_kb,
+      .process_used_memory_kb = process_memory.virtual_memory_kb,
+      .system_available_memory_kb = system_memory.available_memory_kb,
+      .system_free_memory_kb = system_memory.free_memory_kb,
+  };
 }
 
 std::string FunctionHostInformationCollector::CollectJson() {
@@ -249,7 +255,7 @@ std::string FunctionHostInformationCollector::ReadStdout(const std::string& comm
     command_stdout += buffer.data();
   }
 
-  auto return_code = pclose(pipe);
+  auto const return_code = pclose(pipe);
   if (return_code != EXIT_SUCCESS) {
     throw std::runtime_error("Command " + command + " exited with return code " + std::to_string(return_code));
   }
@@ -273,8 +279,10 @@ size_t FunctionHostInformationCollector::GetKbMemorySizeFromFile(const std::stri
 SystemMemoryUsage FunctionHostInformationCollector::GetSystemMemoryUsage() const {
   const auto file_content = ReadFileContent(config_.meminfo_path);
 
-  return {.available_memory_kb = GetKbMemorySizeFromFile("MemAvailable", file_content),
-          .free_memory_kb = GetKbMemorySizeFromFile("MemFree", file_content)};
+  return {
+      .available_memory_kb = GetKbMemorySizeFromFile("MemAvailable", file_content),
+      .free_memory_kb = GetKbMemorySizeFromFile("MemFree", file_content),
+  };
 }
 
 /**
@@ -285,8 +293,10 @@ SystemMemoryUsage FunctionHostInformationCollector::GetSystemMemoryUsage() const
 ProcessMemoryUsage FunctionHostInformationCollector::GetProcessMemoryUsage() const {
   const auto file_content = ReadFileContent(config_.self_status_path);
 
-  return {.physical_memory_kb = GetKbMemorySizeFromFile("VmRSS", file_content),
-          .virtual_memory_kb = GetKbMemorySizeFromFile("VmSize", file_content)};
+  return {
+      .physical_memory_kb = GetKbMemorySizeFromFile("VmRSS", file_content),
+      .virtual_memory_kb = GetKbMemorySizeFromFile("VmSize", file_content),
+  };
 }
 
 }  // namespace skyrise

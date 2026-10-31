@@ -36,12 +36,12 @@ LambdaAvailabilityBenchmark::LambdaAvailabilityBenchmark(std::shared_ptr<const C
     after_repetition_callbacks.reserve(repetition_count + 1);
 
     for (size_t i = 0; i < repetition_count; ++i) {
-      after_repetition_callbacks.emplace_back([after_repetition_delay_min]() {
+      after_repetition_callbacks.emplace_back([after_repetition_delay_min] {
         std::this_thread::sleep_for(std::chrono::minutes(after_repetition_delay_min));
       });
     }
 
-    after_repetition_callbacks.emplace_back([]() {});
+    after_repetition_callbacks.emplace_back([] {});
 
     for (const auto function_instance_size_mb : function_instance_sizes_mb) {
       for (const auto concurrent_instance_count : concurrent_instance_counts) {
@@ -53,10 +53,12 @@ LambdaAvailabilityBenchmark::LambdaAvailabilityBenchmark(std::shared_ptr<const C
         config->SetOnePayloadForAllFunctions(payload);
 
         benchmark_configs_.emplace_back(
-            LambdaBenchmarkParameters{.function_instance_size_mb = function_instance_size_mb,
-                                      .concurrent_instance_count = concurrent_instance_count,
-                                      .repetition_count = repetition_count,
-                                      .after_repetition_delay_min = after_repetition_delay_min},
+            LambdaBenchmarkParameters{
+                .function_instance_size_mb = function_instance_size_mb,
+                .concurrent_instance_count = concurrent_instance_count,
+                .repetition_count = repetition_count,
+                .after_repetition_delay_min = after_repetition_delay_min,
+            },
             config);
       }
     }

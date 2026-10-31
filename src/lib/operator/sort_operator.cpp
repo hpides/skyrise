@@ -58,22 +58,36 @@ std::shared_ptr<const Table> SortOperator::OnExecute(
 
 std::shared_ptr<Table> SortOperator::MaterializeOutputTable(
     const std::shared_ptr<const Table>& unsorted_table, const RowIdPositionList& position_list,
-    const std::shared_ptr<FragmentScheduler>& fragment_scheduler) {
+    const std::shared_ptr<FragmentScheduler>& fragment_scheduler, bool single_chunk) {
   Assert(position_list.size() == unsorted_table->RowCount(),
          "The input table size does not match the number of row-positions.");
 
+  if (unsorted_table->RowCount() == 0) {
+    Segments segments;
+    for (const auto& column : unsorted_table->ColumnDefinitions()) {
+      // NOLINTNEXTLINE(performance-unnecessary-value-param)
+      ResolveDataType(column.data_type, [&](auto type) {
+        segments.push_back(std::make_shared<ValueSegment<decltype(type)>>(column.nullable, 0));
+      });
+    }
+    std::vector<std::shared_ptr<Chunk>> empty_chunks;
+    empty_chunks.push_back(std::make_shared<Chunk>(std::move(segments)));
+    return std::make_shared<Table>(unsorted_table->ColumnDefinitions(), std::move(empty_chunks));
+  }
+
   const size_t row_count = unsorted_table->RowCount();
-  const size_t number_of_output_chunks = (row_count / kChunkDefaultSize) + (row_count % kChunkDefaultSize == 0 ? 0 : 1);
+  const size_t chunk_size = single_chunk ? row_count : kChunkDefaultSize;
+  const size_t number_of_output_chunks = (row_count / chunk_size) + (row_count % chunk_size == 0 ? 0 : 1);
 
   std::vector<std::shared_ptr<AbstractTask>> jobs;
   jobs.reserve(number_of_output_chunks);
   std::vector<std::shared_ptr<Chunk>> chunks(number_of_output_chunks);
 
   size_t chunk_index = 0;
-  for (size_t start_index = 0; start_index < row_count; start_index += kChunkDefaultSize) {
-    const size_t end_index = std::min(start_index + kChunkDefaultSize, row_count);
+  for (size_t start_index = 0; start_index < row_count; start_index += chunk_size) {
+    const size_t end_index = std::min(start_index + chunk_size, row_count);
 
-    const auto materialize_chunk_job = [&, start_index, end_index, chunk_index]() {
+    const auto materialize_chunk_job = [&, start_index, end_index, chunk_index] {
       Segments output_segments;
       output_segments.reserve(unsorted_table->GetColumnCount());
 
@@ -85,16 +99,38 @@ std::shared_ptr<Table> SortOperator::MaterializeOutputTable(
           using ColumnDataType = decltype(type);
 
           std::vector<ColumnDataType> value_segment_value_vector;
-          value_segment_value_vector.reserve(row_count);
+          value_segment_value_vector.reserve(end_index - start_index);
           std::vector<bool> value_segment_null_vector;
-          value_segment_null_vector.reserve(row_count);
+          value_segment_null_vector.reserve(end_index - start_index);
+
+          // Cache typed segments per chunk to avoid repeated dynamic_pointer_cast.
+          std::vector<const ValueSegment<ColumnDataType>*> typed_segments(unsorted_table->ChunkCount(), nullptr);
+          for (ChunkId cid = 0; cid < unsorted_table->ChunkCount(); ++cid) {
+            const auto seg = unsorted_table->GetChunk(cid)->GetSegment(column_id);
+            const auto typed = std::dynamic_pointer_cast<const ValueSegment<ColumnDataType>>(seg);
+            if (typed) {
+              typed_segments[cid] = typed.get();
+            }
+          }
+
           for (size_t i = start_index; i < end_index; ++i) {
             const auto& [chunk_id, chunk_offset] = position_list[i];
-            const AllTypeVariant& value = (*unsorted_table->GetChunk(chunk_id)->GetSegment(column_id))[chunk_offset];
-            const bool value_is_null = VariantIsNull(value);
 
-            value_segment_value_vector.push_back(std::get<ColumnDataType>(value));
-            value_segment_null_vector.push_back(value_is_null);
+            if (typed_segments[chunk_id]) {
+              const auto& typed_seg = *typed_segments[chunk_id];
+              const auto& vals = typed_seg.Values();
+              value_segment_value_vector.push_back(vals[chunk_offset]);
+              // Gate NULL detection on the SEGMENT's own nullability, not the table-level ColumnIsNullable. A
+              // table-nullable column may hold a value-only ValueSegment (IsNullable()==false, no null vector) — e.g.
+              // an aggregate/import result re-materialized without nulls. NullValues() unconditionally dereferences the
+              // null-vector optional, so gating on the table flag is UB (out-of-bounds read) on such a segment. This
+              // mirrors the same guard in MaterializeSortColumn / MaterializeColumnFromPositionList.
+              value_segment_null_vector.push_back(typed_seg.IsNullable() && typed_seg.NullValues()[chunk_offset]);
+            } else {
+              const AllTypeVariant& value = (*unsorted_table->GetChunk(chunk_id)->GetSegment(column_id))[chunk_offset];
+              value_segment_value_vector.push_back(std::get<ColumnDataType>(value));
+              value_segment_null_vector.push_back(VariantIsNull(value));
+            }
           }
 
           const std::shared_ptr<ValueSegment<ColumnDataType>> value_segment =
@@ -117,108 +153,5 @@ std::shared_ptr<Table> SortOperator::MaterializeOutputTable(
 
   return std::make_shared<Table>(unsorted_table->ColumnDefinitions(), std::move(chunks));
 }
-
-template <typename SortColumnDataType>
-class SortOperator::SortImplementation {
- public:
-  using RowIdValuePair = std::pair<RowId, SortColumnDataType>;
-
-  SortImplementation(std::shared_ptr<const Table> input_table, const ColumnId column_id,
-                     const SortMode sort_mode = SortMode::kAscending)
-      : input_table_(std::move(input_table)), column_id_(column_id), sort_mode_(sort_mode) {
-    const size_t row_count = input_table_->RowCount();
-    row_id_value_pairs_.reserve(row_count);
-    null_value_rows_.reserve(row_count);
-  }
-
-  // Sorts input_table_, potentially taking the pre-existing order of previously_sorted_position_list into account.
-  // Returns a RowIdPositionList, which can be used for either an input to the next call of sort or for materializing
-  // the output table.
-  RowIdPositionList Sort(const RowIdPositionList& previously_sorted_position_list) {
-    // (1) Prepare Sort: Creating RowId-Value-Structure.
-    MaterializeSortColumn(previously_sorted_position_list);
-
-    // (2) After we got our ValueRowId Map we sort the map by the value of the pair.
-    const auto sort_with_comparator = [&](auto comparator) {
-      std::stable_sort(row_id_value_pairs_.begin(), row_id_value_pairs_.end(),
-                       // NOLINTNEXTLINE(performance-unnecessary-value-param)
-                       [&comparator](RowIdValuePair a, RowIdValuePair b) { return comparator(a.second, b.second); });
-    };
-    if (sort_mode_ == SortMode::kAscending) {
-      sort_with_comparator(std::less<>());
-    } else {
-      sort_with_comparator(std::greater<>());
-    }
-
-    // (3) Insert null rows in front of all non-NULL rows.
-    if (!null_value_rows_.empty()) {
-      row_id_value_pairs_.insert(row_id_value_pairs_.begin(), null_value_rows_.begin(), null_value_rows_.end());
-    }
-
-    RowIdPositionList position_list;
-    position_list.reserve(row_id_value_pairs_.size());
-    for (const auto& [row_id, _] : row_id_value_pairs_) {
-      position_list.push_back(row_id);
-    }
-
-    return position_list;
-  }
-
- protected:
-  /**
-   * Completely materializes the sort column to create a vector of RowId-Value pairs.
-   */
-  void MaterializeSortColumn(const RowIdPositionList& previously_sorted_position_list) {
-    // If there was no RowIdPositionList passed, this is the first sorting run, and we simply fill our values and nulls
-    // data structures from our input table. Otherwise, we will materialize according to the PosList which is the result
-    // of the last run.
-    if (!previously_sorted_position_list.empty()) {
-      MaterializeColumnFromPositionList(previously_sorted_position_list);
-    } else {
-      for (ChunkId chunk_id = 0; chunk_id < input_table_->ChunkCount(); ++chunk_id) {
-        const std::shared_ptr<AbstractSegment> abstract_segment =
-            input_table_->GetChunk(chunk_id)->GetSegment(column_id_);
-
-        for (ChunkOffset chunk_offset = 0; chunk_offset < abstract_segment->Size(); ++chunk_offset) {
-          const AllTypeVariant value = (*abstract_segment)[chunk_offset];
-
-          if (VariantIsNull(value)) {
-            null_value_rows_.emplace_back(RowId{.chunk_id = chunk_id, .chunk_offset = chunk_offset},
-                                          SortColumnDataType());
-          } else {
-            row_id_value_pairs_.emplace_back(RowId{.chunk_id = chunk_id, .chunk_offset = chunk_offset},
-                                             std::get<SortColumnDataType>(value));
-          }
-        }
-      }
-    }
-  }
-
-  void MaterializeColumnFromPositionList(const RowIdPositionList& position_list) {
-    for (const auto& row_id : position_list) {
-      const auto [chunk_id, chunk_offset] = row_id;
-
-      const std::shared_ptr<AbstractSegment> segment = input_table_->GetChunk(chunk_id)->GetSegment(column_id_);
-      const AllTypeVariant value = (*segment)[chunk_offset];
-
-      if (VariantIsNull(value)) {
-        null_value_rows_.emplace_back(row_id, SortColumnDataType());
-      } else {
-        row_id_value_pairs_.emplace_back(row_id, std::get<SortColumnDataType>(value));
-      }
-    }
-  }
-
-  const std::shared_ptr<const Table> input_table_;
-
-  // Column to sort by.
-  const ColumnId column_id_;
-  const SortMode sort_mode_;
-
-  std::vector<RowIdValuePair> row_id_value_pairs_;
-
-  // Stored as RowIdValuePair for better type compatibility with row_id_value_pairs_ even if the null value is unused.
-  std::vector<RowIdValuePair> null_value_rows_;
-};
 
 }  // namespace skyrise

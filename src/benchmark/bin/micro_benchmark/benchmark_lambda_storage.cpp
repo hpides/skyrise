@@ -23,7 +23,7 @@ int main(int argc, char* argv[]) {
 
     const cxxopts::ParseResult& parse_result = executable.GetParseResult(argc, argv);
 
-    auto benchmark = std::make_shared<skyrise::LambdaStorageBenchmark>(
+    auto const benchmark = std::make_shared<skyrise::LambdaStorageBenchmark>(
         executable.GetCostCalculator(), executable.GetClient().GetDynamoDbClient(),
         executable.GetClient().GetEfsClient(), executable.GetClient().GetS3Client(),
         executable.GetClient().GetSqsClient(), parse_result["function_instance_sizes_mb"].as<std::vector<size_t>>(),

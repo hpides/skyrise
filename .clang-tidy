@@ -13,14 +13,16 @@ Checks: '
         -altera-struct-pack-align,
         -altera-unroll-loops,
         -boost-use-ranges,
-        -bugprone-crtp-constructor-accessibility,
+        -bugprone-command-processor,
         -bugprone-easily-swappable-parameters,
+        -bugprone-std-namespace-modification,
+        -bugprone-throwing-static-initialization,
         -bugprone-unchecked-optional-access,
-        -cert-dcl16-c,
         -cert-dcl58-cpp,
         -cert-env33-c,
         -cert-err33-c,
         -cert-err58-cpp,
+        -clang-analyzer-core.uninitialized.Assign,
         -clang-analyzer-cplusplus.NewDeleteLeaks,
         -cppcoreguidelines-avoid-do-while,
         -cppcoreguidelines-avoid-non-const-global-variables,
@@ -29,6 +31,7 @@ Checks: '
         -cppcoreguidelines-macro-usage,
         -cppcoreguidelines-owning-memory,
         -cppcoreguidelines-pro-bounds-array-to-pointer-decay,
+        -cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
         -cppcoreguidelines-pro-bounds-constant-array-index,
         -cppcoreguidelines-pro-bounds-pointer-arithmetic,
         -cppcoreguidelines-pro-type-reinterpret-cast,
@@ -36,27 +39,33 @@ Checks: '
         -fuchsia-overloaded-operator,
         -fuchsia-statically-constructed-objects,
         -fuchsia-trailing-return,
-        -google-readability-casting,
+        -google-runtime-float,
         -google-runtime-int,
         -hicpp-no-array-decay,
         -llvm-header-guard,
         -llvm-include-order,
+        -llvm-prefer-static-over-anonymous-namespace,
+        -llvm-use-ranges,
         -llvmlibc-*,
         -misc-confusable-identifiers,
-        -misc-const-correctness,
         -misc-include-cleaner,
+        -misc-multiple-inheritance,
         -misc-no-recursion,
+        -misc-use-internal-linkage,
         -modernize-concat-nested-namespaces,
         -modernize-pass-by-value,
         -modernize-use-constraints,
+        -modernize-use-ranges,
         -modernize-use-nodiscard,
         -modernize-use-trailing-return-type,
-        -performance-inefficient-string-concatenation,
+        -portability-avoid-pragma-once,
         -portability-template-virtual-member-function,
         -readability-avoid-const-params-in-decls,
         -readability-function-cognitive-complexity,
         -readability-identifier-length,
-        -readability-implicit-bool-conversion
+        -readability-implicit-bool-conversion,
+        -readability-redundant-typename,
+        -readability-use-concise-preprocessor-directives
         '
 
 # Explanation of disabled checks
@@ -73,49 +82,59 @@ Checks: '
 #   altera-struct-pack-align                                We do not use alignment annotations
 #   altera-unroll-loops                                     We do not use loop unroll directives
 #   boost-use-ranges                                        We use standard ranges
-#   bugprone-crtp-constructor-accessibility                 TODO(tobodner): Refactor
+#   bugprone-command-processor                               We intentionally use popen() for system commands
 #   bugprone-easily-swappable-parameters                    We allow subsequent function parameters of convertible types
+#   bugprone-std-namespace-modification                    TODO(tobodner): Re-evaluate the reported std::hash specializations
+#   bugprone-throwing-static-initialization                 We accept potentially throwing file-scope std::string initialization
 #   bugprone-unchecked-optional-access                      Uses resource-intensive, flow-sensitive static analysis
-#   cert-dcl16-c                                            Using 1.0f instead of 1.0F is fine for us
+#   cert-dcl58-cpp                                          Alias of bugprone-std-namespace-modification
 #   cert-env33-c                                            We use popen()
 #   cert-err33-c                                            We use strftime()
-#   cert-err58-cpp                                          We are okay with uncaught errors
-#   clang-analyzer-cplusplus.NewDeleteLeaks                 We should really fix this issue
+#   cert-err58-cpp                                          Alias of bugprone-throwing-static-initialization
+#   clang-analyzer-core.uninitialized.Assign              False positives with magic_enum::enum_cast optional dereference
+#   clang-analyzer-cplusplus.NewDeleteLeaks                 False positives with AWS SDK shared pointer ownership
 #   cppcoreguidelines-avoid-do-while                        We use do-while loops
 #   cppcoreguidelines-avoid-const-or-ref-data-members       We use const-qualified data members in classes
 #   cppcoreguidelines-avoid-non-const-global-variables      Does not like Google Test
 #   cppcoreguidelines-interfaces-global-init                Does not like std::vector<std::function<void()>> a{[]() { std::cout << "a"; }};
 #   cppcoreguidelines-macro-usage                           We use macros for Assert/Fail/...
 #   cppcoreguidelines-owning-memory                         Does not like Google Test
-#   cppcoreguidelines-pro-bounds-array-to-pointer-decay     Does not like Pricing pricing(Aws::Region::US_EAST_1);
+#   cppcoreguidelines-pro-bounds-array-to-pointer-decay     AWS SDK APIs expose C-style string constants
+#   cppcoreguidelines-pro-bounds-avoid-unchecked-container-access  We use operator[] for performance after bounds validation
 #   cppcoreguidelines-pro-bounds-constant-array-index       We have some c-style arrays
 #   cppcoreguidelines-pro-bounds-pointer-arithmetic         We have some c-style arrays
 #   cppcoreguidelines-pro-type-reinterpret-cast             We use reinterpret_cast
-#   fuchsia-multiple-inheritance                            We want to look at this in reviews on a case to case basis
+#   fuchsia-multiple-inheritance                            Alias of misc-multiple-inheritance
 #   fuchsia-overloaded-operator                             We overload operators
 #   fuchsia-statically-constructed-objects                  Does not like Google Test
 #   fuchsia-trailing-return                                 Gives various false positives
-#   google-readability-casting                              We do allow C-style casts
-#   google-runtime-int                                      We want to use "long long" instead of int64_t, because of tpch-dbgen
-#   hicpp-no-array-decay                                    Does not like Pricing pricing(Aws::Region::US_EAST_1);
+#   google-runtime-float                                    We use long double for precise cost calculations
+#   google-runtime-int                                      Project utilities and AWS metrics use long long
+#   hicpp-no-array-decay                                    Alias of cppcoreguidelines-pro-bounds-array-to-pointer-decay
 #   llvm-header-guard                                       We do not use LLVM header guards
-#   llvm-include-order                                      We use #pragma once
-#   llvmlibc-*                                              We do not use LLVM's libc++, but GCC's libstdc++
+#   llvm-include-order                                      We use the project's clang-format include ordering
+#   llvm-prefer-static-over-anonymous-namespace             We prefer anonymous namespaces over static
+#   llvm-use-ranges                                         We do not use LLVM-specific range algorithms
+#   llvmlibc-*                                              Skyrise is not an LLVM libc implementation
 #   misc-confusable-identifiers                             Uses resource-intensive static analysis
-#   misc-const-correctness                                  Uses resource-intensive static analysis
 #   misc-include-cleaner                                    TODO(tobodner): Refactor
+#   misc-multiple-inheritance                               TODO(tobodner): Refactor ObjectReaderStream's std::iostream inheritance
 #   misc-no-recursion                                       Recursion is useful when parsing data nested structures
+#   misc-use-internal-linkage                               Google Test fixtures cannot be in anonymous namespaces
 #   modernize-concat-nested-namespaces                      We want clearly separated namespaces
-#   modernize-use-constraints                               Our magic_enum third-party dependency has this issue
+#   modernize-use-constraints                               Project aggregate templates still use std::enable_if
+#   modernize-use-ranges                                    GCC 11 libstdc++ lacks C++23 ranges algorithms (e.g., std::ranges::iota)
 #   modernize-pass-by-value                                 We do not trust people to properly use std::move
 #   modernize-use-nodiscard                                 We do not enforce the use of [[nodiscard]]
 #   modernize-use-trailing-return-type                      We do not want to use trailing return types
-#   performance-inefficient-string-concatenation            We should really fix this issue
+#   portability-avoid-pragma-once                            We prefer #pragma once over header guards
 #   portability-template-virtual-member-function            TODO(tobodner): Refactor
 #   readability-avoid-const-params-in-decls                 This is used in Hyrise and we do not want to enforce changes
 #   readability-function-cognitive-complexity               We nest code extensively in our parameterizable benchmarks
 #   readability-identifier-length                           We do allow short names in loops, tests, and benchmarks
 #   readability-implicit-bool-conversion                    We use some C-functions like unlink, isalpha, ...
+#   readability-redundant-typename                          Dependent typename aids readability
+#   readability-use-concise-preprocessor-directives         We prefer explicit #if defined() for cross-platform preprocessor guards
 
 CheckOptions:
   - { key: cppcoreguidelines-special-member-functions.AllowSoleDefaultDtor,  value: 1          }
@@ -123,7 +142,6 @@ CheckOptions:
   - { key: hicpp-special-member-functions.AllowSoleDefaultDtor,              value: 1          }
   - { key: performance-move-const-arg.CheckTriviallyCopyableMove,            value: 0          }
   - { key: readability-identifier-naming.ClassCase,                          value: CamelCase  }
-  - { key: readability-identifier-naming.ClassMemberCase,                    value: lower_case }
   - { key: readability-identifier-naming.ClassMemberSuffix,                  value: _          }
   - { key: readability-identifier-naming.ConstexprVariableCase,              value: CamelCase  }
   - { key: readability-identifier-naming.ConstexprVariablePrefix,            value: k          }
@@ -133,8 +151,6 @@ CheckOptions:
   - { key: readability-identifier-naming.GlobalConstantCase,                 value: CamelCase  }
   - { key: readability-identifier-naming.GlobalConstantPrefix,               value: k          }
   - { key: readability-identifier-naming.MemberCase,                         value: lower_case }
-  - { key: readability-identifier-naming.MemberConstantCase,                 value: CamelCase  }
-  - { key: readability-identifier-naming.MemberConstantPrefix,               value: k          }
   - { key: readability-identifier-naming.NamespaceCase,                      value: lower_case }
   - { key: readability-identifier-naming.PrivateMemberSuffix,                value: _          }
   - { key: readability-identifier-naming.ProtectedMemberSuffix,              value: _          }
@@ -143,10 +159,7 @@ CheckOptions:
   - { key: readability-identifier-naming.StructCase,                         value: CamelCase  }
   - { key: readability-identifier-naming.TemplateParameterCase,              value: CamelCase  }
   - { key: readability-identifier-naming.TemplateParameterIgnoredRegexp,     value: expr-type  }
-  - { key: readability-identifier-naming.TypeTemplateParameterIgnoredRegexp, value: expr-type  }
   - { key: readability-identifier-naming.VariableCase,                       value: lower_case }
-  - { key: readability-implicit-bool-conversion.AllowIntegerConditions,      value: 1          }
-  - { key: readability-implicit-bool-conversion.AllowPointerConditions,      value: 1          }
 
 WarningsAsErrors: '*'
-HeaderFilterRegex: 'src/.*\.(cpp|hpp)$'
+HeaderFilterRegex: 'src/.*\.hpp$'

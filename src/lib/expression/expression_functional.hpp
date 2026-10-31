@@ -119,6 +119,8 @@ inline detail::Binary<PredicateCondition::kLessThan, BinaryPredicateExpression> 
 inline detail::Binary<PredicateCondition::kLessThanEquals, BinaryPredicateExpression> LessThanEquals_;
 inline detail::Binary<PredicateCondition::kGreaterThanEquals, BinaryPredicateExpression> GreaterThanEquals_;
 inline detail::Binary<PredicateCondition::kGreaterThan, BinaryPredicateExpression> GreaterThan_;
+inline detail::Binary<PredicateCondition::kLike, BinaryPredicateExpression> Like_;
+inline detail::Binary<PredicateCondition::kNotLike, BinaryPredicateExpression> NotLike_;
 inline detail::Binary<LogicalOperator::kAnd, LogicalExpression> And_;
 inline detail::Binary<LogicalOperator::kOr, LogicalExpression> Or_;
 

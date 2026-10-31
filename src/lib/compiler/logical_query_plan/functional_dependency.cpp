@@ -109,7 +109,7 @@ std::vector<FunctionalDependency> DeflateFunctionalDependencies(
   deflated_functional_dependencies.reserve(functional_dependencies.size());
 
   for (const auto& functional_dependency_to_add : functional_dependencies) {
-    auto existing_functional_dependency_iterator = std::ranges::find_if(
+    auto const existing_functional_dependency_iterator = std::ranges::find_if(
         deflated_functional_dependencies, [&functional_dependency_to_add](auto& functional_dependency) {
           // Cannot use unordered_set::operator== because it ignores the custom equality function.
           // https://stackoverflow.com/questions/36167764/can-not-compare-stdunorded-set-with-custom-keyequal

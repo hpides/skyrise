@@ -2,63 +2,31 @@
 
 set -euo pipefail
 
-# Offset to create the correct zip size for release build
-_10_MB_OFFSET=$((1024 * 4))
-_10_MB=$(((1024 * 1024 * 10) - _10_MB_OFFSET))
+if [[ ${1:-} == --help || ${1:-} == -h ]]; then
+    echo "Usage: $0 <package directory>"
+    echo "Pad skyriseMinimalFunction.zip to approximately 10, 20, 30, 40, 50, and 100 MiB."
+    exit 0
+fi
+if [[ $# != 1 || ! -f $1/skyriseMinimalFunction.zip ]]; then
+    echo "Usage: $0 <directory containing skyriseMinimalFunction.zip>" >&2
+    exit 1
+fi
 
-PACKAGE_DIR=$1
-PACKAGE_SIZE=$(du -b "$PACKAGE_DIR"/skyriseMinimalFunction.zip 2> /dev/null | cut -f1)
+package_dir=$(cd "$1" && pwd)
+work_dir=$(mktemp -d "$package_dir/.sized-functions.XXXXXX")
+trap 'rm -rf -- "$work_dir"' EXIT
+base_size=$(wc -c < "$package_dir/skyriseMinimalFunction.zip")
 
-MINIMAL_SIZE=$((_10_MB - PACKAGE_SIZE))
-IS_CHANGED=false
-
-if [ $((_10_MB - MINIMAL_SIZE)) = "$PACKAGE_SIZE" ]; then
-
-  for SIZE in {10,20,30,40,50,100}; do
-    if [ ! -f "$PACKAGE_DIR"/skyriseSizedFunction"${SIZE}"MB.zip ]; then
-
-      IS_CHANGED=true
+# Keep the historical 4 KiB allowance for ZIP overhead and incompressible random padding.
+# A private directory permits concurrent builds without leaving intermediate blobs in pkg/.
+for size in 10 20 30 40 50 100; do
+    padding=$((size * 1024 * 1024 - 4096 - base_size))
+    if (( padding < 0 )); then
+        padding=0
     fi
-  done
-else
-  IS_CHANGED=true
-fi
-
-if [ $IS_CHANGED = false ]; then
-  exit 0
-fi
-
-if [ $MINIMAL_SIZE -gt 0 ]; then
-  dd if=/dev/urandom count=1 bs=${MINIMAL_SIZE} 2> /dev/null > "$PACKAGE_DIR"/sized_blob_minimal
-else
-  touch "$PACKAGE_DIR"/sized_blob_minimal
-
-fi
-
-# Offsets to create the correct zip size for release build
-dd if=/dev/urandom count=1 bs=10240K 2> /dev/null > "$PACKAGE_DIR"/tmp_sized_blob_20MB &
-dd if=/dev/urandom count=1 bs=20476K 2> /dev/null > "$PACKAGE_DIR"/tmp_sized_blob_30MB &
-dd if=/dev/urandom count=1 bs=30716K 2> /dev/null > "$PACKAGE_DIR"/tmp_sized_blob_40MB &
-dd if=/dev/urandom count=2 bs=20476K 2> /dev/null > "$PACKAGE_DIR"/tmp_sized_blob_50MB &
-dd if=/dev/urandom count=4 bs=23036K 2> /dev/null > "$PACKAGE_DIR"/tmp_sized_blob_100MB &
-wait
-
-for SIZE in {20,30,40,50,100}; do
-  cat "$PACKAGE_DIR"/sized_blob_minimal "$PACKAGE_DIR"/tmp_sized_blob_"${SIZE}"MB > "$PACKAGE_DIR"/sized_blob_"${SIZE}"MB &
+    head -c "$padding" /dev/urandom > "$work_dir/sized_blob"
+    package_name="skyriseSizedFunction${size}MB.zip"
+    cp "$package_dir/skyriseMinimalFunction.zip" "$work_dir/$package_name"
+    (cd "$work_dir" && zip -q "$package_name" sized_blob)
+    mv -f "$work_dir/$package_name" "$package_dir/$package_name"
 done
-wait
-
-
-for SIZE in {10,20,30,40,50,100}; do
-  cp "$PACKAGE_DIR"/skyriseMinimalFunction.zip "$PACKAGE_DIR"/skyriseSizedFunction"${SIZE}"MB.zip &
-done
-wait
-
-zip -q -u "$PACKAGE_DIR"/skyriseSizedFunction10MB.zip "$PACKAGE_DIR"/sized_blob_minimal &
-
-for SIZE in {20,30,40,50,100}; do
-  zip -q -u "$PACKAGE_DIR"/skyriseSizedFunction"${SIZE}"MB.zip "$PACKAGE_DIR"/sized_blob_"${SIZE}"MB &
-done
-wait
-
-rm "$PACKAGE_DIR"/sized_blob_*

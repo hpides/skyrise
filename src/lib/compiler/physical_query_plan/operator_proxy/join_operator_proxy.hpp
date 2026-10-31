@@ -15,21 +15,26 @@
 namespace skyrise {
 
 /**
- * Generic operator proxy for different join implementations, such as JoinHash or JoinNestedLoop.
- * The join implementation can be specified via SetJoinImplementation.
+ * Physical operator proxy for hash and sorted-merge joins.
+ *
+ * The selected implementation must support the join mode. The constructor and
+ * SetImplementation enforce the concrete operators' capability declarations
+ * before the plan can be serialized or executed. Currently, join operators
+ * support exactly one equality predicate.
  */
 class JoinOperatorProxy : public EnableMakeForPlanNode<JoinOperatorProxy, AbstractOperatorProxy>,
                           public AbstractOperatorProxy {
  public:
-  JoinOperatorProxy(const JoinMode mode, std::shared_ptr<JoinOperatorPredicate> primary_predicate,
-                    std::vector<std::shared_ptr<JoinOperatorPredicate>> secondary_predicates);
+  JoinOperatorProxy(const JoinMode mode, const std::shared_ptr<const JoinOperatorPredicate>& primary_predicate,
+                    std::vector<std::shared_ptr<JoinOperatorPredicate>> secondary_predicates,
+                    OperatorType operator_type);
 
   const std::string& Name() const override;
   std::string Description(const DescriptionMode mode) const override;
   bool RequiresRightInput() const override;
 
   JoinMode GetJoinMode() const;
-  const std::shared_ptr<JoinOperatorPredicate>& PrimaryPredicate() const;
+  const std::shared_ptr<const JoinOperatorPredicate>& PrimaryPredicate() const;
   const std::vector<std::shared_ptr<JoinOperatorPredicate>>& SecondaryPredicates() const;
 
   /**
@@ -38,7 +43,8 @@ class JoinOperatorProxy : public EnableMakeForPlanNode<JoinOperatorProxy, Abstra
   bool IsPipelineBreaker() const override;
   size_t OutputObjectsCount() const override;
   size_t OutputColumnsCount() const override;
-  // Defines the implementation of this join by setting the proxy's operator type to @param operator_type.
+  // Selects the physical join implementation. The implementation must support mode_, and no runtime operator may
+  // have been instantiated for a different implementation yet.
   void SetImplementation(OperatorType operator_type);
 
   /**
@@ -54,12 +60,12 @@ class JoinOperatorProxy : public EnableMakeForPlanNode<JoinOperatorProxy, Abstra
   size_t ShallowHash() const override;
   std::shared_ptr<AbstractOperator> CreateOperatorInstanceRecursively() override;
 
-  static Aws::Utils::Json::JsonValue SerializePredicate(const std::shared_ptr<JoinOperatorPredicate>& predicate);
+  static Aws::Utils::Json::JsonValue SerializePredicate(const std::shared_ptr<const JoinOperatorPredicate>& predicate);
   static std::shared_ptr<JoinOperatorPredicate> DeserializePredicate(const Aws::Utils::Json::JsonView& predicate);
 
  private:
   const JoinMode mode_;
-  const std::shared_ptr<JoinOperatorPredicate> primary_predicate_;
+  const std::shared_ptr<const JoinOperatorPredicate> primary_predicate_;
   const std::vector<std::shared_ptr<JoinOperatorPredicate>> secondary_predicates_;
 };
 

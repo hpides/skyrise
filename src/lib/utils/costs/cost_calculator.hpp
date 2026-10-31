@@ -16,6 +16,7 @@ class CostCalculator {
  public:
   CostCalculator(std::shared_ptr<const Aws::Pricing::PricingClient> pricing_client, const std::string& client_region)
       : pricing_(std::move(pricing_client), client_region) {}
+  explicit CostCalculator(Pricing pricing) : pricing_(std::move(pricing)) {}
 
   // AWS rounds up the compute duration to the nearest 100ms
   long double CalculateCostEc2(const size_t compute_duration_ms,
@@ -31,16 +32,21 @@ class CostCalculator {
   long double CalculateCostXray(const size_t stored_functions, const size_t scanned_functions,
                                 const size_t accessed_functions) const;
 
-  /*
-   * Any storage capacity that is being used on S3 is billed for at least a whole month - even if it's only stored for a
-   * minute (cf. https://forums.aws.amazon.com/thread.jspa?threadID=118983). At this point, we only use the first
-   * storage pricing unit (0-50TB) to guarantee comparability between calculations.
-   */
+  long double CalculateCostLambdaRequests(const size_t request_count) const;
+
+  // Monthly S3 storage cost. AWS bills storage per GB-month, computed as
+  // (bytes-stored × time-stored) / (1 GB × 1 month). We approximate 1 month as
+  // 730 hours per AWS's standard rate-card convention.
+  //
+  // Note: the IA / Glacier tiers have a 30-day minimum billed duration that we
+  // do not model here — only the on-demand Standard tier is supported.
   long double CalculateCostS3StorageMonthly(const size_t used_storage_bytes, const size_t hours) const;
   long double CalculateCostS3Requests(const size_t requests_tier1, const size_t requests_tier2) const;
   long double CalculateCostS3Select(const size_t returned_bytes, const size_t scanned_bytes) const;
 
-  static double RoundTo(double value, double precision = 1.0);
+  long double CalculateCostSQSRequests(const size_t standard_requests_count) const;
+
+  static long double RoundTo(long double value, long double precision = 1.0L);
 
  private:
   Pricing pricing_;

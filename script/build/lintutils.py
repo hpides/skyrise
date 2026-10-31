@@ -71,7 +71,8 @@ _source_extensions = '''
 '''.split()
 
 
-def get_sources(source_dir, exclude_globs=[]):
+def get_sources(source_dir, exclude_globs=None):
+    exclude_globs = exclude_globs or []
     sources = []
     for directory, subdirs, basenames in os.walk(source_dir):
         for path in [os.path.join(directory, basename) for basename in basenames]:
@@ -86,7 +87,7 @@ def get_sources(source_dir, exclude_globs=[]):
                 continue
 
             sources.append(path)
-    return sources
+    return sorted(sources)
 
 
 def stdout_pathcolonline(completed_process, filenames):

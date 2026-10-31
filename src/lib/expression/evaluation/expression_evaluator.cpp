@@ -13,6 +13,7 @@
 #include "expression/arithmetic_expression.hpp"
 #include "expression/binary_predicate_expression.hpp"
 #include "expression/evaluation/expression_result.hpp"
+#include "expression/evaluation/like_matcher.hpp"
 #include "expression/expression_functional.hpp"
 #include "expression/extract_expression.hpp"
 #include "expression/in_expression.hpp"
@@ -183,6 +184,7 @@ RowIdPositionList ExpressionEvaluator::EvaluateExpressionToPositionList(const Ab
    */
 
   RowIdPositionList result_position_list;
+  result_position_list.reserve(output_row_count_);
 
   switch (expression.GetExpressionType()) {
     case ExpressionType::kPredicate: {
@@ -727,16 +729,17 @@ ExpressionEvaluator::EvaluateInExpression<ExpressionEvaluator::Bool>(const InExp
             result_nulls.resize(left_view.Size());
           }
 
-          for (ChunkOffset i = 0; i < static_cast<ChunkOffset>(left_view.Size()); ++i) {
-            if (left_view.IsNullable() && left_view.IsNull(i)) {
-              result_nulls[i] = true;
+          for (ChunkOffset chunk_offset = 0; chunk_offset < static_cast<ChunkOffset>(left_view.Size());
+               ++chunk_offset) {
+            if (left_view.IsNullable() && left_view.IsNull(chunk_offset)) {
+              result_nulls[chunk_offset] = true;
               continue;
             }
             // We could sort right_values and perform a binary search. However, a linear search is better suited for
             // small vectors. For bigger `IN` lists, the InExpressionRewriteRule will switch to a hash join.
-            auto iterator = std::find(right_values.cbegin(), right_values.cend(), left_view.Value(i));
-            if (iterator != right_values.cend() && *iterator == left_view.Value(i)) {
-              result_values[i] = !in_expression.IsNegated();
+            const auto iterator = std::find(right_values.cbegin(), right_values.cend(), left_view.Value(chunk_offset));
+            if (iterator != right_values.cend() && *iterator == left_view.Value(chunk_offset)) {
+              result_values[chunk_offset] = !in_expression.IsNegated();
             }
           }
         } else {
@@ -825,6 +828,53 @@ std::shared_ptr<ExpressionResult<Result>> ExpressionEvaluator::EvaluateLogicalEx
 
 template <>
 std::shared_ptr<ExpressionResult<ExpressionEvaluator::Bool>>
+ExpressionEvaluator::EvaluateLikeExpression<ExpressionEvaluator::Bool>(const BinaryPredicateExpression& expression) {
+  /**
+   * The pattern matching itself is done in LikeMatcher. Here, we materialize both operands as strings and drive the
+   * matcher row by row, reusing a single matcher whenever the pattern (the right operand) is a literal.
+   */
+  const AbstractExpression& left = *expression.LeftOperand();
+  const AbstractExpression& right = *expression.RightOperand();
+
+  const bool invert_results = expression.GetPredicateCondition() == PredicateCondition::kNotLike;
+
+  // Evaluating both operands as strings also gives an untyped NULL literal the context required to materialize as a
+  // nullable string result.
+  const auto left_result = EvaluateExpressionToResult<std::string>(left);
+  const auto right_result = EvaluateExpressionToResult<std::string>(right);
+
+  const ChunkOffset result_size = ResultSize(left_result->Size(), right_result->Size());
+  std::vector<ExpressionEvaluator::Bool> result_values(result_size);
+  std::vector<bool> result_nulls = EvaluateDefaultNullLogic(left_result->GetNulls(), right_result->GetNulls());
+
+  if (right_result->IsLiteral()) {
+    const auto matcher = LikeMatcher{right_result->Value(0)};
+    matcher.Resolve(invert_results, [&](const auto& resolved_matcher) {
+      for (ChunkOffset row = 0; row < result_size; ++row) {
+        result_values[row] = resolved_matcher(left_result->Value(row)) ? 1 : 0;
+      }
+    });
+  } else {
+    for (ChunkOffset row = 0; row < result_size; ++row) {
+      const auto matcher = LikeMatcher{right_result->Value(row)};
+      matcher.Resolve(invert_results, [&](const auto& resolved_matcher) {
+        result_values[row] = resolved_matcher(left_result->Value(row)) ? 1 : 0;
+      });
+    }
+  }
+
+  return std::make_shared<ExpressionResult<ExpressionEvaluator::Bool>>(std::move(result_values),
+                                                                       std::move(result_nulls));
+}
+
+template <typename Result>
+std::shared_ptr<ExpressionResult<Result>> ExpressionEvaluator::EvaluateLikeExpression(
+    const BinaryPredicateExpression& /*expression*/) {
+  Fail("LIKE and NOT LIKE can only be evaluated to bool.");
+}
+
+template <>
+std::shared_ptr<ExpressionResult<ExpressionEvaluator::Bool>>
 ExpressionEvaluator::EvaluatePredicateExpression<ExpressionEvaluator::Bool>(
     const AbstractPredicateExpression& predicate_expression) {
   /**
@@ -856,7 +906,9 @@ ExpressionEvaluator::EvaluatePredicateExpression<ExpressionEvaluator::Bool>(
 
     case PredicateCondition::kLike:
     case PredicateCondition::kNotLike:
-      Fail("Predicate kLike and kNotLike not supported yet.");
+      return EvaluateLikeExpression<ExpressionEvaluator::Bool>(
+          // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
+          static_cast<const BinaryPredicateExpression&>(predicate_expression));
 
     case PredicateCondition::kIsNull:
     case PredicateCondition::kIsNotNull:
@@ -1051,7 +1103,9 @@ void ExpressionEvaluator::MaterializeSegmentIfNotYetMaterialized(const ColumnId 
 
     if (const auto* value_segment = dynamic_cast<const ValueSegment<ColumnDataType>*>(&segment)) {
       values = value_segment->Values();
-      if (table_->ColumnIsNullable(column_id)) {
+      // A column declared nullable may hold a segment without a NULL vector (operators such as the join or the
+      // partition rebuild segments without one when no value is NULL); NullValues() must not be called on it.
+      if (table_->ColumnIsNullable(column_id) && value_segment->IsNullable()) {
         nulls = value_segment->NullValues();
       }
     }

@@ -216,17 +216,19 @@ LambdaSegmentDurations LambdaSegmentAnalyzer::CalculateLambdaSegmentDurations(
 //  function_remainder: Time not accounted for
 // All other segments are created with our tracer class to monitor Skyrise operators and stages.
 LambdaSegmentDurations LambdaSegmentAnalyzer::CreateLambdaSegmentDurations() {
-  return {{"total_latency_ms", std::chrono::duration<double>(0)},
-          {"network_total_latency_ms", std::chrono::duration<double>(0)},
-          {"network_call_latency_ms", std::chrono::duration<double>(0)},
-          {"network_return_latency_ms", std::chrono::duration<double>(0)},
-          {"function_total_latency_ms", std::chrono::duration<double>(0)},
-          {"initialization_total_latency_ms", std::chrono::duration<double>(0)},
-          {"initialization_latency_ms", std::chrono::duration<double>(0)},
-          {"initialization_remainder_latency_ms", std::chrono::duration<double>(0)},
-          {"function_execution_latency_ms", std::chrono::duration<double>(0)},
-          {"function_overhead_latency_ms", std::chrono::duration<double>(0)},
-          {"function_remainder_latency_ms", std::chrono::duration<double>(0)}};
+  return {
+      {"total_latency_ms", std::chrono::duration<double>(0)},
+      {"network_total_latency_ms", std::chrono::duration<double>(0)},
+      {"network_call_latency_ms", std::chrono::duration<double>(0)},
+      {"network_return_latency_ms", std::chrono::duration<double>(0)},
+      {"function_total_latency_ms", std::chrono::duration<double>(0)},
+      {"initialization_total_latency_ms", std::chrono::duration<double>(0)},
+      {"initialization_latency_ms", std::chrono::duration<double>(0)},
+      {"initialization_remainder_latency_ms", std::chrono::duration<double>(0)},
+      {"function_execution_latency_ms", std::chrono::duration<double>(0)},
+      {"function_overhead_latency_ms", std::chrono::duration<double>(0)},
+      {"function_remainder_latency_ms", std::chrono::duration<double>(0)},
+  };
 }
 
 }  // namespace skyrise

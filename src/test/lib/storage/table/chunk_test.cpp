@@ -51,7 +51,7 @@ TEST_F(StorageChunkTest, RetrieveSegment) {
   chunk_ = std::make_shared<Chunk>(Segments({value_segment_int_, value_segment_str_}));
   chunk_->Append({2, std::string("two")});
 
-  auto abstract_segment = chunk_->GetSegment(ColumnId{0});
+  auto const abstract_segment = chunk_->GetSegment(ColumnId{0});
   EXPECT_EQ(abstract_segment->Size(), 4);
 }
 

@@ -22,8 +22,7 @@ class NetworkInterface {
   NetworkInterface(std::shared_ptr<ifaddrs> interface_address_list_head, ifaddrs* current_interface_address)
       : interface_address_list_head_(std::move(interface_address_list_head)),
         current_interface_address_(current_interface_address) {}
-  // NOLINTNEXTLINE(google-explicit-constructor,hicpp-explicit-conversions)
-  NetworkInterface(const std::shared_ptr<ifaddrs>& interface_address_list_head)
+  explicit NetworkInterface(const std::shared_ptr<ifaddrs>& interface_address_list_head)
       : NetworkInterface(interface_address_list_head, interface_address_list_head.get()) {}
 
   static NetworkInterface GetFirstInterface();

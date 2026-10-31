@@ -8,17 +8,18 @@
 namespace skyrise {
 
 class FunctionUploadTest : public ::testing::Test {
+ protected:
   void SetUp() override {
     for (int i = 0; i < kArgumentCount; ++i) {
       upload_arguments_[i] = valid_argument_list_[i].data();
     }
   }
 
- protected:
   static constexpr int kArgumentCount = 9;
-  const std::vector<std::string> valid_argument_list_ = {{"./skyrise"},     {"--tool"},           {"function-upload"},
-                                                         {"--description"}, {"some_description"}, {"--name"},
-                                                         {"someFunction"},  {"--memory_size"},    {"256"}};
+  const std::vector<std::string> valid_argument_list_ = {
+      {"./skyrise"}, {"--tool"},       {"function-upload"}, {"--description"}, {"some_description"},
+      {"--name"},    {"someFunction"}, {"--memory_size"},   {"256"},
+  };
   std::array<const char*, kArgumentCount> upload_arguments_ = {};
 };
 

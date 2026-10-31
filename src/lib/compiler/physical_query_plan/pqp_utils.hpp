@@ -34,7 +34,7 @@ void VisitPqp(const std::shared_ptr<Node>& pqp, Visitor visitor) {
   std::unordered_set<std::shared_ptr<AbstractOperatorProxyType>> visited_operator_proxies;
 
   while (!queue.empty()) {
-    auto operator_proxy = queue.front();
+    auto const operator_proxy = queue.front();
     queue.pop();
 
     if (!visited_operator_proxies.insert(operator_proxy).second) {
@@ -71,7 +71,7 @@ void VisitPqpUpwards(const std::shared_ptr<AbstractOperatorProxy>& pqp, Visitor 
   std::unordered_set<std::shared_ptr<AbstractOperatorProxy>> visited_operator_proxies;
 
   while (!queue.empty()) {
-    auto operator_proxy = queue.front();
+    const auto operator_proxy = queue.front();
     queue.pop();
 
     if (!visited_operator_proxies.insert(operator_proxy).second) {

@@ -1,15 +1,16 @@
 #include <chrono>
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <thread>
 
 #include <aws/lambda-runtime/runtime.h>
 
 namespace {
 
-const std::string kConcurrencyDurationKeyPattern{"concurrency_duration_seconds\":"};
-const std::string kConcurrencyString{"concurrency"};
-const std::string kSleepString{"sleep"};
+constexpr std::string_view kConcurrencyDurationKeyPattern{"concurrency_duration_seconds\":"};
+constexpr std::string_view kConcurrencyString{"concurrency"};
+constexpr std::string_view kSleepString{"sleep"};
 
 // This function does not inherit from the abstract Function class to keep its size at a minimum.
 aws::lambda_runtime::invocation_response HandlerFunction(const aws::lambda_runtime::invocation_request& request) {

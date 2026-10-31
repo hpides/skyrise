@@ -9,7 +9,7 @@
 namespace skyrise {
 
 class ImportOperatorProxyTest : public ::testing::Test {
- public:
+ protected:
   void SetUp() override {
     column_definitions_a_ = std::make_shared<TableColumnDefinitions>();
     column_definitions_a_->emplace_back("a", DataType::kInt, false);
@@ -27,10 +27,11 @@ class ImportOperatorProxyTest : public ::testing::Test {
     import_options_parquet_ = std::make_shared<const ImportOptions>(parquet_options);
   }
 
- protected:
   static inline const std::vector<ObjectReference> kObjectReferences = {
-      ObjectReference{"dummy_bucket", "key1.orc", "etag1"}, ObjectReference{"dummy_bucket", "key2.orc", "etag1"},
-      ObjectReference{"dummy_bucket", "key3.orc", "etag3"}};
+      ObjectReference{"dummy_bucket", "key1.orc", "etag1"},
+      ObjectReference{"dummy_bucket", "key2.orc", "etag1"},
+      ObjectReference{"dummy_bucket", "key3.orc", "etag3"},
+  };
   static inline const std::vector<ColumnId> kColumnIds = {ColumnId{0}, ColumnId{1}, ColumnId{3}};
   std::shared_ptr<TableColumnDefinitions> column_definitions_a_;
   std::shared_ptr<const ImportOptions> import_options_csv_;
@@ -107,7 +108,7 @@ TEST_F(ImportOperatorProxyTest, SerializeAndDeserialize) {
 }
 
 TEST_F(ImportOperatorProxyTest, SerializeAndDeserializeImportOptionsOrc) {
-  auto import_proxy_orc = ImportOperatorProxy::Make(kObjectReferences, kColumnIds);
+  auto const import_proxy_orc = ImportOperatorProxy::Make(kObjectReferences, kColumnIds);
   import_proxy_orc->SetImportOptions(import_options_orc_);
   // (1) Serialize
   const auto proxy_orc_json = import_proxy_orc->ToJson();
@@ -152,7 +153,7 @@ TEST_F(ImportOperatorProxyTest, SerializeAndDeserializeImportOptionsParquet) {
 }
 
 TEST_F(ImportOperatorProxyTest, DeepCopy) {
-  auto import_proxy = ImportOperatorProxy::Make(kObjectReferences, kColumnIds);
+  auto const import_proxy = ImportOperatorProxy::Make(kObjectReferences, kColumnIds);
   import_proxy->SetOutputObjectsCount(2);
   import_proxy->SetImportOptions(import_options_csv_);
 
@@ -167,28 +168,36 @@ TEST_F(ImportOperatorProxyTest, CreateOperatorInstance) {
   // When custom reader options for CSV/ORC are not provided, default options must be derived. In the latter case,
   // the provided object keys must specify an .orc or .csv file extension.
   {
-    const std ::vector<ObjectReference> object_references = {ObjectReference("dummy_bucket", "key1"),
-                                                             ObjectReference("dummy_bucket", "key2")};
+    const std::vector<ObjectReference> object_references = {
+        ObjectReference("dummy_bucket", "key1"),
+        ObjectReference("dummy_bucket", "key2"),
+    };
     const auto import_proxy = ImportOperatorProxy::Make(object_references, kColumnIds);
     EXPECT_THROW(import_proxy->GetOrCreateOperatorInstance(), std::logic_error);
   }
   {
-    const std ::vector<ObjectReference> object_references = {ObjectReference("dummy_bucket", "key1.csv"),
-                                                             ObjectReference("dummy_bucket", "key2.csv")};
+    const std::vector<ObjectReference> object_references = {
+        ObjectReference("dummy_bucket", "key1.csv"),
+        ObjectReference("dummy_bucket", "key2.csv"),
+    };
     const auto import_proxy = ImportOperatorProxy::Make(object_references, kColumnIds);
     EXPECT_TRUE(import_proxy->GetOrCreateOperatorInstance());
     EXPECT_EQ(import_proxy->GetOrCreateOperatorInstance()->Type(), OperatorType::kImport);
   }
   {
-    const std ::vector<ObjectReference> object_references = {ObjectReference("dummy_bucket", "key1.orc"),
-                                                             ObjectReference("dummy_bucket", "key2.orc")};
+    const std::vector<ObjectReference> object_references = {
+        ObjectReference("dummy_bucket", "key1.orc"),
+        ObjectReference("dummy_bucket", "key2.orc"),
+    };
     const auto import_proxy = ImportOperatorProxy::Make(object_references, kColumnIds);
     EXPECT_TRUE(import_proxy->GetOrCreateOperatorInstance());
     EXPECT_EQ(import_proxy->GetOrCreateOperatorInstance()->Type(), OperatorType::kImport);
   }
   {
-    const std ::vector<ObjectReference> object_references = {ObjectReference("dummy_bucket", "key1.parquet"),
-                                                             ObjectReference("dummy_bucket", "key2.parquet")};
+    const std::vector<ObjectReference> object_references = {
+        ObjectReference("dummy_bucket", "key1.parquet"),
+        ObjectReference("dummy_bucket", "key2.parquet"),
+    };
     const auto import_proxy = ImportOperatorProxy::Make(object_references, kColumnIds);
     EXPECT_TRUE(import_proxy->GetOrCreateOperatorInstance());
     EXPECT_EQ(import_proxy->GetOrCreateOperatorInstance()->Type(), OperatorType::kImport);

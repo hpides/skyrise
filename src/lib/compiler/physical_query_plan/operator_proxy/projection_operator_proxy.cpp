@@ -43,7 +43,7 @@ std::shared_ptr<AbstractOperatorProxy> ProjectionOperatorProxy::FromJson(const A
   expressions.reserve(json_expressions.GetLength());
 
   for (size_t i = 0; i < json_expressions.GetLength(); ++i) {
-    auto deserialized_expression = DeserializeExpression(json_expressions.GetItem(i));
+    auto const deserialized_expression = DeserializeExpression(json_expressions.GetItem(i));
     expressions.emplace_back(deserialized_expression);
   }
 

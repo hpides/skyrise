@@ -28,7 +28,7 @@ class OrcInputProxy : public arrow::io::RandomAccessFile {
   }
 
   arrow::Result<int64_t> Read(int64_t nbytes, void* out) override {
-    auto buffer_view = source_->Read(position_, nbytes);
+    auto const buffer_view = source_->Read(position_, nbytes);
     std::memcpy(out, buffer_view->Data(), nbytes);
 
     if (std::cmp_not_equal(buffer_view->Size(), nbytes)) {
@@ -38,7 +38,7 @@ class OrcInputProxy : public arrow::io::RandomAccessFile {
   }
 
   arrow::Result<std::shared_ptr<arrow::Buffer>> Read(int64_t nbytes) override {
-    auto buffer_view = source_->Read(position_, nbytes);
+    auto const buffer_view = source_->Read(position_, nbytes);
 
     if (std::cmp_not_equal(buffer_view->Size(), nbytes)) {
       return {arrow::Status::IOError("Error while reading from ORC file.")};
@@ -60,7 +60,7 @@ struct OrcFormatReaderOptions {
   std::optional<std::vector<ColumnId>> include_columns = std::nullopt;
   std::shared_ptr<TableColumnDefinitions> expected_schema = nullptr;
   bool operator==(const OrcFormatReaderOptions& rhs) const {
-    const bool same_schema = [this, &rhs]() {
+    const bool same_schema = [this, &rhs] {
       if (expected_schema && rhs.expected_schema) {
         return *expected_schema == *rhs.expected_schema;
       } else {

@@ -42,10 +42,10 @@ TEST_F(CsvFormatWriterTest, FloatingPointPrecision) {
   schema_floating_points.emplace_back("test_float", DataType::kFloat, false);
   schema_floating_points.emplace_back("test_double", DataType::kDouble, false);
 
-  auto value_segment_float = std::make_shared<ValueSegment<float>>();
+  auto const value_segment_float = std::make_shared<ValueSegment<float>>();
   value_segment_float->Append(1.17549434f);
 
-  auto value_segment_double = std::make_shared<ValueSegment<double>>();
+  auto const value_segment_double = std::make_shared<ValueSegment<double>>();
   value_segment_double->Append(2.2250738585072014);
 
   CsvFormatWriter formatter(options_);

@@ -59,6 +59,25 @@ class ExpressionEvaluatorToResultTest : public ::testing::Test {
     empty_b_ = PqpColumnExpression::FromTable(*table_empty_, "b");
     empty_s_ = PqpColumnExpression::FromTable(*table_empty_, "s");
 
+    // Create a table with nullable values and row-varying LIKE patterns.
+    const TableColumnDefinitions nullable_string_table_columns = {
+        TableColumnDefinition("value", DataType::kString, true),
+        TableColumnDefinition("pattern", DataType::kString, true),
+    };
+    table_nullable_strings_ = std::make_shared<Table>(nullable_string_table_columns);
+
+    Segments nullable_string_segments;
+    nullable_string_segments.push_back(std::make_shared<ValueSegment<std::string>>(
+        std::vector<std::string>{"alpha", "beta", "unused", "gamma", "delta", "omega"},
+        std::vector<bool>{false, false, true, false, false, false}));
+    nullable_string_segments.push_back(
+        std::make_shared<ValueSegment<std::string>>(std::vector<std::string>{"a%", "%ta", "%", "unused", "d_lta", "z%"},
+                                                    std::vector<bool>{false, false, false, true, false, false}));
+    table_nullable_strings_->AppendChunk(nullable_string_segments);
+
+    nullable_value_ = PqpColumnExpression::FromTable(*table_nullable_strings_, "value");
+    nullable_pattern_ = PqpColumnExpression::FromTable(*table_nullable_strings_, "pattern");
+
     // Create expressions.
     a_plus_b_ = std::make_shared<ArithmeticExpression>(ArithmeticOperator::kAddition, a_, b_);
     a_lt_b_ = std::make_shared<BinaryPredicateExpression>(PredicateCondition::kLessThan, a_, b_);
@@ -129,9 +148,9 @@ class ExpressionEvaluatorToResultTest : public ::testing::Test {
     return false;
   }
 
-  std::shared_ptr<Table> table_a_, table_b_, table_bools_, table_empty_;
+  std::shared_ptr<Table> table_a_, table_b_, table_bools_, table_empty_, table_nullable_strings_;
   std::shared_ptr<PqpColumnExpression> a_, b_, d_, e_, f_, s1_, s2_, dates_, g_, bool_a_, bool_b_;
-  std::shared_ptr<PqpColumnExpression> empty_a_, empty_b_, empty_s_;
+  std::shared_ptr<PqpColumnExpression> empty_a_, empty_b_, empty_s_, nullable_value_, nullable_pattern_;
   std::shared_ptr<ArithmeticExpression> a_plus_b_;
   std::shared_ptr<BinaryPredicateExpression> a_lt_b_;
   std::shared_ptr<BinaryPredicateExpression> s1_gt_s2_;
@@ -357,6 +376,74 @@ TEST_F(ExpressionEvaluatorToResultTest, InArbitraryExpression) {
   EXPECT_TRUE(TestExpression<int32_t>(table_a_, *In_(a_, Div_(b_, 2.0f)), {1, 0, 0, 0}));
 }
 
+TEST_F(ExpressionEvaluatorToResultTest, LikeLiterals) {
+  // Exact match (no wildcards).
+  EXPECT_TRUE(TestExpression<int32_t>(*Like_("Hello", "Hello"), {1}));
+  EXPECT_TRUE(TestExpression<int32_t>(*Like_("Hello", "hello"), {0}));
+  // Prefix, suffix, and single-character wildcards.
+  EXPECT_TRUE(TestExpression<int32_t>(*Like_("Hello", "H%"), {1}));
+  EXPECT_TRUE(TestExpression<int32_t>(*Like_("Hello", "h%"), {0}));
+  EXPECT_TRUE(TestExpression<int32_t>(*Like_("abc", "a_c"), {1}));
+  EXPECT_TRUE(TestExpression<int32_t>(*Like_("abc", "a_d"), {0}));
+  // A literal '.' must not act as a wildcard.
+  EXPECT_TRUE(TestExpression<int32_t>(*Like_("a.b", "a.b"), {1}));
+  EXPECT_TRUE(TestExpression<int32_t>(*Like_("axb", "a.b"), {0}));
+  EXPECT_TRUE(TestExpression<int32_t>(*NotLike_("Hello", "H%"), {0}));
+}
+
+TEST_F(ExpressionEvaluatorToResultTest, LikeNullLiterals) {
+  EXPECT_TRUE(TestExpression<int32_t>(*Like_(Null_(), "%"), {std::nullopt}));
+  EXPECT_TRUE(TestExpression<int32_t>(*Like_("Hello", Null_()), {std::nullopt}));
+  EXPECT_TRUE(TestExpression<int32_t>(*Like_(Null_(), Null_()), {std::nullopt}));
+  EXPECT_TRUE(TestExpression<int32_t>(*NotLike_(Null_(), "%"), {std::nullopt}));
+  EXPECT_TRUE(TestExpression<int32_t>(*NotLike_("Hello", Null_()), {std::nullopt}));
+}
+
+TEST_F(ExpressionEvaluatorToResultTest, LikeSeries) {
+  // s1 = ["a", "Hello", "what", "Same"].
+  EXPECT_TRUE(TestExpression<int32_t>(table_a_, *Like_(s1_, "%a%"), {1, 0, 1, 1}));
+  EXPECT_TRUE(TestExpression<int32_t>(table_a_, *Like_(s1_, "%ell%"), {0, 1, 0, 0}));
+  EXPECT_TRUE(TestExpression<int32_t>(table_a_, *Like_(s1_, "S%"), {0, 0, 0, 1}));
+  EXPECT_TRUE(TestExpression<int32_t>(table_a_, *Like_(s1_, "%o"), {0, 1, 0, 0}));
+  EXPECT_TRUE(TestExpression<int32_t>(table_a_, *Like_(s1_, "_a%"), {0, 0, 0, 1}));
+  EXPECT_TRUE(TestExpression<int32_t>(table_a_, *NotLike_(s1_, "%a%"), {0, 1, 0, 0}));
+}
+
+TEST_F(ExpressionEvaluatorToResultTest, LikeNullableSeries) {
+  EXPECT_TRUE(
+      TestExpression<int32_t>(table_nullable_strings_, *Like_(nullable_value_, "%mm%"), {0, 0, std::nullopt, 1, 0, 0}));
+  EXPECT_TRUE(TestExpression<int32_t>(table_nullable_strings_, *NotLike_(nullable_value_, "%mm%"),
+                                      {1, 1, std::nullopt, 0, 1, 1}));
+}
+
+TEST_F(ExpressionEvaluatorToResultTest, LikeRowVaryingPatterns) {
+  EXPECT_TRUE(TestExpression<int32_t>(table_nullable_strings_, *Like_(nullable_value_, nullable_pattern_),
+                                      {1, 1, std::nullopt, std::nullopt, 1, 0}));
+  EXPECT_TRUE(TestExpression<int32_t>(table_nullable_strings_, *NotLike_(nullable_value_, nullable_pattern_),
+                                      {0, 0, std::nullopt, std::nullopt, 0, 1}));
+}
+
+TEST_F(ExpressionEvaluatorToResultTest, LikeLiteralValueAndSeriesPattern) {
+  EXPECT_TRUE(TestExpression<int32_t>(table_nullable_strings_, *Like_("alpha", nullable_pattern_),
+                                      {1, 0, 1, std::nullopt, 0, 0}));
+}
+
+TEST_F(ExpressionEvaluatorToResultTest, LikeEmptyInput) {
+  EXPECT_TRUE(TestExpression<int32_t>(table_empty_, *Like_(empty_s_, "%"), {}));
+  EXPECT_TRUE(TestExpression<int32_t>(table_empty_, *NotLike_(empty_s_, "%"), {}));
+}
+
+TEST_F(ExpressionEvaluatorToResultTest, LikePositionList) {
+  const auto position_list =
+      ExpressionEvaluator(table_a_, ChunkId{0}).EvaluateExpressionToPositionList(*Like_(s1_, "%a%"));
+  const RowIdPositionList expected_position_list = {
+      RowId{.chunk_id = ChunkId{0}, .chunk_offset = ChunkOffset{0}},
+      RowId{.chunk_id = ChunkId{0}, .chunk_offset = ChunkOffset{2}},
+      RowId{.chunk_id = ChunkId{0}, .chunk_offset = ChunkOffset{3}},
+  };
+  EXPECT_EQ(position_list, expected_position_list);
+}
+
 TEST_F(ExpressionEvaluatorToResultTest, NotInListLiterals) {
   EXPECT_TRUE(TestExpression<int32_t>(*NotIn_(Null_(), List_(Null_())), {std::nullopt}));
   EXPECT_TRUE(TestExpression<int32_t>(*NotIn_(Null_(), List_(Null_(), 3)), {std::nullopt}));
@@ -450,6 +537,40 @@ TEST_F(ExpressionEvaluatorToResultTest, CaseSeries) {
   EXPECT_TRUE(TestExpression<int32_t>(table_empty_, *Case_(GreaterThan_(empty_a_, 3), empty_a_, empty_a_), {}));
   EXPECT_TRUE(TestExpression<int32_t>(table_empty_, *Case_(Equals_(Add_(NullValue{}, 1), 0), 1, 2), {2}));
   // clang-format on
+}
+
+// Reproduction of the TPC-H Q17 filter: a float column compared with a double literal times a double column.
+TEST_F(ExpressionEvaluatorToResultTest, FloatColumnLessThanDoubleExpression) {
+  TableColumnDefinitions columns;
+  columns.emplace_back("q", DataType::kFloat, false);
+  columns.emplace_back("avg", DataType::kDouble, false);
+  const auto table = std::make_shared<Table>(columns);
+  Segments segments;
+  segments.push_back(std::make_shared<ValueSegment<float>>(std::vector<float>{1.0f, 10.0f, 3.0f}));
+  segments.push_back(std::make_shared<ValueSegment<double>>(std::vector<double>{20.0, 20.0, 20.0}));
+  table->AppendChunk(segments);
+  const auto q = PqpColumnExpression::FromTable(*table, "q");
+  const auto avg = PqpColumnExpression::FromTable(*table, "avg");
+
+  // 0.2 * 20 = 4: rows 1 and 3 qualify.
+  EXPECT_TRUE(TestExpression<int32_t>(table, *LessThan_(q, Mul_(Value_(0.2), avg)), {1, 0, 1}));
+  EXPECT_TRUE(TestExpression<double>(table, *Mul_(Value_(0.2), avg), {4.0, 4.0, 4.0}));
+  EXPECT_TRUE(TestExpression<int32_t>(table, *LessThan_(q, avg), {1, 1, 1}));
+
+  // The same with the double column nullable (as produced by an aggregate), without NULLs.
+  TableColumnDefinitions nullable_columns;
+  nullable_columns.emplace_back("q", DataType::kFloat, false);
+  nullable_columns.emplace_back("avg", DataType::kDouble, true);
+  const auto nullable_table = std::make_shared<Table>(nullable_columns);
+  Segments nullable_segments;
+  nullable_segments.push_back(std::make_shared<ValueSegment<float>>(std::vector<float>{1.0f, 10.0f, 3.0f}));
+  nullable_segments.push_back(std::make_shared<ValueSegment<double>>(std::vector<double>{20.0, 20.0, 20.0},
+                                                                     std::vector<bool>{false, false, false}));
+  nullable_table->AppendChunk(nullable_segments);
+  const auto nq = PqpColumnExpression::FromTable(*nullable_table, "q");
+  const auto navg = PqpColumnExpression::FromTable(*nullable_table, "avg");
+  EXPECT_TRUE(TestExpression<double>(nullable_table, *Mul_(Value_(0.2), navg), {4.0, 4.0, 4.0}));
+  EXPECT_TRUE(TestExpression<int32_t>(nullable_table, *LessThan_(nq, Mul_(Value_(0.2), navg)), {1, 0, 1}));
 }
 
 }  // end namespace skyrise

@@ -7,6 +7,7 @@
 #include <string>
 
 #include "operator/execution_context.hpp"
+#include "operator/operator_performance_data.hpp"
 #include "storage/table/table.hpp"
 #include "types.hpp"
 
@@ -24,6 +25,7 @@ enum class OperatorType : uint8_t {
   kPartition,
   kProjection,
   kSort,
+  kSortMergeJoin,
   kUnion,
 };
 
@@ -39,6 +41,12 @@ class AbstractOperator : public std::enable_shared_from_this<AbstractOperator>, 
   virtual ~AbstractOperator() = default;
 
   OperatorType Type() const;
+
+  /**
+   * Returns the per-operator execution statistics captured during Execute(). Only meaningful after the operator has
+   * been executed; default-constructed (all zero) otherwise.
+   */
+  const OperatorPerformanceData& GetPerformanceData() const;
 
   /**
    * Execute runs the operator's logic and cleanup routine.
@@ -78,6 +86,13 @@ class AbstractOperator : public std::enable_shared_from_this<AbstractOperator>, 
   std::shared_ptr<const Table> LeftInputTable() const;
   std::shared_ptr<const Table> RightInputTable() const;
 
+  /**
+   * Returns a list of all operators in the subtree rooted at this operator,
+   * including this operator itself. The order depends on the implementation
+   * (Post-Order is recommended for execution dependency).
+   */
+  std::vector<std::shared_ptr<const AbstractOperator>> GetAllSubOperators() const;
+
  protected:
   /**
    * OnExecute implements the operator's logic.
@@ -92,6 +107,8 @@ class AbstractOperator : public std::enable_shared_from_this<AbstractOperator>, 
   virtual void OnCleanup();
 
  private:
+  void CollectSubOperatorsRecursive(std::vector<std::shared_ptr<const AbstractOperator>>& operators) const;
+
   const OperatorType type_;
 
   /**
@@ -104,6 +121,11 @@ class AbstractOperator : public std::enable_shared_from_this<AbstractOperator>, 
    * output_ is nullptr until the operator is executed.
    */
   std::shared_ptr<const Table> output_;
+
+  /**
+   * Execution statistics, populated by Execute().
+   */
+  OperatorPerformanceData performance_data_;
 };
 
 }  // namespace skyrise

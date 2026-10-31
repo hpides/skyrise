@@ -20,7 +20,7 @@ static std::shared_ptr<FormatReader> BuildFormatReader(
     const std::shared_ptr<Storage>& storage_backend, const std::string& path,
     const typename FormatReader::Configuration& configuration = typename FormatReader::Configuration()) {
   const auto factory = std::make_shared<FormatReaderFactory<FormatReader>>(configuration);
-  auto mock_object_buffer = std::make_shared<MockObjectBuffer>(path, storage_backend);
+  auto const mock_object_buffer = std::make_shared<MockObjectBuffer>(path, storage_backend);
 
   return std::static_pointer_cast<FormatReader>(factory->Get(mock_object_buffer, mock_object_buffer->BufferSize()));
 }
@@ -29,7 +29,7 @@ template <typename Formatter, typename StorageBackend>
 inline std::shared_ptr<Table> LoadTable(
     const std::string& path, const std::shared_ptr<StorageBackend>& storage,
     const typename Formatter::Configuration& configuration = typename Formatter::Configuration()) {
-  auto reader = BuildFormatReader<Formatter>(storage, path, configuration);
+  const auto reader = BuildFormatReader<Formatter>(storage, path, configuration);
 
   const StorageError storage_error = reader->GetError();
   Assert(storage_error.GetType() != StorageErrorType::kNotFound, "File not found.");

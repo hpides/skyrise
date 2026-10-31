@@ -60,7 +60,7 @@ void LambdaBenchmarkRunner::Setup() {
   for (const auto& function_config : typed_config_->function_configs_) {
     Aws::Lambda::Model::FunctionCode function_code;
     if (function_config.is_local_code) {
-      const std::lock_guard<std::mutex> lock(package_files_mutex_);
+      const std::scoped_lock<std::mutex> lock(package_files_mutex_);
       if (package_files_.find(function_config.path) == package_files_.cend()) {
         package_files_[function_config.path] = OpenFunctionZipFile(function_config.path);
       }
@@ -110,13 +110,15 @@ void LambdaBenchmarkRunner::SetupEventQueue() {
       queue_attributes_outcome.GetResult().GetAttributes().at(Aws::SQS::Model::QueueAttributeName::QueueArn);
 
   for (const auto& function_config : typed_config_->function_configs_) {
-    lambda_client_->PutFunctionEventInvokeConfig(
+    const auto event_invoke_config_outcome = lambda_client_->PutFunctionEventInvokeConfig(
         Aws::Lambda::Model::PutFunctionEventInvokeConfigRequest()
             .WithFunctionName(function_config.name)
             .WithQualifier("1")
+            .WithMaximumRetryAttempts(0)
             .WithDestinationConfig(Aws::Lambda::Model::DestinationConfig()
                                        .WithOnSuccess(Aws::Lambda::Model::OnSuccess().WithDestination(queue_arn))
                                        .WithOnFailure(Aws::Lambda::Model::OnFailure().WithDestination(queue_arn))));
+    Assert(event_invoke_config_outcome.IsSuccess(), event_invoke_config_outcome.GetError().GetMessage());
   }
 }
 
@@ -147,7 +149,7 @@ std::shared_ptr<AbstractBenchmarkResult> LambdaBenchmarkRunner::OnRunConfig() {
   // BENCHMARK STARTS
   for (size_t i = 0; i < typed_config_->repetition_count_; ++i) {
     if (typed_config_->distinct_function_per_repetition_ == DistinctFunctionPerRepetition::kYes || i == 0) {
-      const size_t function_concurrency = [&]() {
+      const size_t function_concurrency = [&] {
         if (typed_config_->warmup_strategy_ &&
             typed_config_->warmup_strategy_->Name() == "ConfigurableWarmUpStrategy") {
           return static_cast<size_t>(invocation_requests_[i].size() *

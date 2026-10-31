@@ -11,9 +11,9 @@ constexpr arrow::Compression::type kCompressionType = arrow::Compression::type::
 
 namespace skyrise {
 
-std::string Compress(const std::string& to_compress) {
-  // Using one-shot compression, which is available with snappy.
-  auto codec_result = arrow::util::Codec::Create(kCompressionType);
+std::string Compress(const std::string& to_compress, const std::optional<int> compression_level) {
+  auto codec_result = arrow::util::Codec::Create(kCompressionType,
+                                                 compression_level.value_or(arrow::util::kUseDefaultCompressionLevel));
   Assert(codec_result.ok(), "Could not create codec");
   std::unique_ptr<arrow::util::Codec> codec = std::move(*codec_result);
 
@@ -27,7 +27,7 @@ std::string Compress(const std::string& to_compress) {
   // Compress
   auto compression_result = codec->Compress(to_compress.size(), to_compress_data, max_compression_size, output_data);
   Assert(compression_result.ok(), "Could not compress data");
-  size_t compression_size = *compression_result;
+  const size_t compression_size = *compression_result;
 
   output.resize(compression_size);
 
@@ -60,7 +60,7 @@ std::string Decompress(const std::string& to_decompress, size_t decompressed_siz
     // Snappy does store the decompression size, but arrow does not provided this functionality.
     // We can still work around this by using the status of an initial compression, where the size is encoded.
     decompress_result = codec->Decompress(to_decompress.size(), to_decompress_data, 0, nullptr);
-    std::string status = decompress_result.status().message();
+    const std::string status = decompress_result.status().message();
 
     // Form of status: "Output buffer size (", output_buffer_len, ") must be ",decompressed_size, " or larger.");
     decompressed_size = std::strtol(SplitStringByDelimiter(status, ' ')[6].c_str(), nullptr, 10);

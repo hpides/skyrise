@@ -85,8 +85,10 @@ long double ConfigurableWarmupStrategy::CalculateWarmUpCost(
       std::smatch metric_match;
       std::regex_search(log_result, metric_match, metric_regex);
 
+      // CalculateCostLambda is compute-only; each warmup invocation also incurs one request fee.
       function_warmup_cost +=
-          cost_calculator->CalculateCostLambda(std::stod(metric_match[1]), function_config.memory_size);
+          cost_calculator->CalculateCostLambda(std::stod(metric_match[1]), function_config.memory_size) +
+          cost_calculator->CalculateCostLambdaRequests(1);
     }
   }
 
@@ -123,13 +125,13 @@ long double ProvisionedConcurrencyWarmUpStrategy::WarmupFunctions(
 
     while (status != Aws::Lambda::Model::ProvisionedConcurrencyStatusEnum::READY) {
       std::this_thread::sleep_for(std::chrono::seconds(10));
-      const auto get_config_outcome =
+      const auto get_config_poll_outcome =
           lambda_client->GetProvisionedConcurrencyConfig(Aws::Lambda::Model::GetProvisionedConcurrencyConfigRequest()
                                                              .WithFunctionName(function_config.name)
                                                              .WithQualifier("1"));
 
-      Assert(get_config_outcome.IsSuccess(), get_config_outcome.GetError().GetMessage());
-      const auto& config_result = get_config_outcome.GetResult();
+      Assert(get_config_poll_outcome.IsSuccess(), get_config_poll_outcome.GetError().GetMessage());
+      const auto& config_result = get_config_poll_outcome.GetResult();
 
       status = config_result.GetStatus();
       Assert(status != Aws::Lambda::Model::ProvisionedConcurrencyStatusEnum::FAILED, config_result.GetStatusReason());

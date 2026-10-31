@@ -10,7 +10,7 @@
 namespace skyrise {
 
 class AwsGlueUtilsTest : public ::testing::Test {
- public:
+ protected:
   void SetUp() override {
     client_ = CoordinatorClient().GetGlueClient();
     database_name_ = "skyrise-test-database-" + RandomString(8, kCharacterSetLower);
@@ -23,7 +23,6 @@ class AwsGlueUtilsTest : public ::testing::Test {
     Assert(outcome.IsSuccess(), outcome.GetError().GetMessage());
   }
 
- protected:
   AwsApi aws_api_;
   std::shared_ptr<const Aws::Glue::GlueClient> client_;
   std::string database_name_;
@@ -102,29 +101,55 @@ TEST_F(AwsGlueUtilsTest, TableSchemas) {
 
 TEST(GlueUtilsTest, TestErrorTranslation) {
   const std::map<StorageErrorType, std::vector<Aws::Glue::GlueErrors>> mapping = {
-      {StorageErrorType::kInvalidArgument,
-       {Aws::Glue::GlueErrors::INCOMPLETE_SIGNATURE, Aws::Glue::GlueErrors::INVALID_ACTION,
-        Aws::Glue::GlueErrors::INVALID_PARAMETER_COMBINATION, Aws::Glue::GlueErrors::INVALID_PARAMETER_VALUE,
-        Aws::Glue::GlueErrors::INVALID_QUERY_PARAMETER, Aws::Glue::GlueErrors::INVALID_SIGNATURE,
-        Aws::Glue::GlueErrors::MALFORMED_QUERY_STRING, Aws::Glue::GlueErrors::MISSING_ACTION,
-        Aws::Glue::GlueErrors::MISSING_PARAMETER, Aws::Glue::GlueErrors::OPT_IN_REQUIRED,
-        Aws::Glue::GlueErrors::REQUEST_EXPIRED, Aws::Glue::GlueErrors::REQUEST_TIME_TOO_SKEWED,
-        Aws::Glue::GlueErrors::INVALID_INPUT, Aws::Glue::GlueErrors::VERSION_MISMATCH,
-        Aws::Glue::GlueErrors::IDEMPOTENT_PARAMETER_MISMATCH}},
-      {StorageErrorType::kInternalError,
-       {Aws::Glue::GlueErrors::INTERNAL_FAILURE, Aws::Glue::GlueErrors::SERVICE_UNAVAILABLE}},
+      {
+          StorageErrorType::kInvalidArgument,
+          {
+              Aws::Glue::GlueErrors::INCOMPLETE_SIGNATURE,
+              Aws::Glue::GlueErrors::INVALID_ACTION,
+              Aws::Glue::GlueErrors::INVALID_PARAMETER_COMBINATION,
+              Aws::Glue::GlueErrors::INVALID_PARAMETER_VALUE,
+              Aws::Glue::GlueErrors::INVALID_QUERY_PARAMETER,
+              Aws::Glue::GlueErrors::INVALID_SIGNATURE,
+              Aws::Glue::GlueErrors::MALFORMED_QUERY_STRING,
+              Aws::Glue::GlueErrors::MISSING_ACTION,
+              Aws::Glue::GlueErrors::MISSING_PARAMETER,
+              Aws::Glue::GlueErrors::OPT_IN_REQUIRED,
+              Aws::Glue::GlueErrors::REQUEST_EXPIRED,
+              Aws::Glue::GlueErrors::REQUEST_TIME_TOO_SKEWED,
+              Aws::Glue::GlueErrors::INVALID_INPUT,
+              Aws::Glue::GlueErrors::VERSION_MISMATCH,
+              Aws::Glue::GlueErrors::IDEMPOTENT_PARAMETER_MISMATCH,
+          },
+      },
+      {
+          StorageErrorType::kInternalError,
+          {Aws::Glue::GlueErrors::INTERNAL_FAILURE, Aws::Glue::GlueErrors::SERVICE_UNAVAILABLE},
+      },
       {StorageErrorType::kAlreadyExist, {Aws::Glue::GlueErrors::ALREADY_EXISTS}},
-      {StorageErrorType::kPermissionDenied,
-       {Aws::Glue::GlueErrors::ACCESS_DENIED, Aws::Glue::GlueErrors::INVALID_ACCESS_KEY_ID,
-        Aws::Glue::GlueErrors::INVALID_CLIENT_TOKEN_ID, Aws::Glue::GlueErrors::MISSING_AUTHENTICATION_TOKEN,
-        Aws::Glue::GlueErrors::SIGNATURE_DOES_NOT_MATCH, Aws::Glue::GlueErrors::UNRECOGNIZED_CLIENT,
-        Aws::Glue::GlueErrors::VALIDATION}},
+      {
+          StorageErrorType::kPermissionDenied,
+          {
+              Aws::Glue::GlueErrors::ACCESS_DENIED,
+              Aws::Glue::GlueErrors::INVALID_ACCESS_KEY_ID,
+              Aws::Glue::GlueErrors::INVALID_CLIENT_TOKEN_ID,
+              Aws::Glue::GlueErrors::MISSING_AUTHENTICATION_TOKEN,
+              Aws::Glue::GlueErrors::SIGNATURE_DOES_NOT_MATCH,
+              Aws::Glue::GlueErrors::UNRECOGNIZED_CLIENT,
+              Aws::Glue::GlueErrors::VALIDATION,
+          },
+      },
       {StorageErrorType::kTemporary, {Aws::Glue::GlueErrors::SLOW_DOWN, Aws::Glue::GlueErrors::THROTTLING}},
       {StorageErrorType::kIOError, {Aws::Glue::GlueErrors::REQUEST_TIMEOUT, Aws::Glue::GlueErrors::NETWORK_CONNECTION}},
-      {StorageErrorType::kNotFound,
-       {Aws::Glue::GlueErrors::RESOURCE_NOT_FOUND, Aws::Glue::GlueErrors::ENTITY_NOT_FOUND,
-        Aws::Glue::GlueErrors::NO_SCHEDULE}},
-      {StorageErrorType::kUnknown, {Aws::Glue::GlueErrors::UNKNOWN}}};
+      {
+          StorageErrorType::kNotFound,
+          {
+              Aws::Glue::GlueErrors::RESOURCE_NOT_FOUND,
+              Aws::Glue::GlueErrors::ENTITY_NOT_FOUND,
+              Aws::Glue::GlueErrors::NO_SCHEDULE,
+          },
+      },
+      {StorageErrorType::kUnknown, {Aws::Glue::GlueErrors::UNKNOWN}},
+  };
 
   for (const auto& check : mapping) {
     for (const auto& error : check.second) {

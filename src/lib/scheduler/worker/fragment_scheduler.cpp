@@ -14,7 +14,7 @@ FragmentScheduler::FragmentScheduler(size_t num_threads) : executor_(num_threads
 
 void FragmentScheduler::WaitForAllTasks() {
   std::unique_lock<std::mutex> lock(lock_);
-  lock_condition_.wait(lock, [&]() { return num_scheduled_tasks_ == 0; });
+  lock_condition_.wait(lock, [&] { return num_scheduled_tasks_ == 0; });
 
   // Make sure that all changes to memory are visible to the calling thread.
   std::atomic_thread_fence(std::memory_order_seq_cst);
@@ -22,16 +22,33 @@ void FragmentScheduler::WaitForAllTasks() {
 
 void FragmentScheduler::WaitForTasks(const std::vector<std::shared_ptr<AbstractTask>>& tasks) {
   if (executor_.IsExecutorThread()) {
-    const auto is_finished = [&tasks]() -> bool {
+    const auto is_finished = [&tasks] -> bool {
       return std::ranges::all_of(tasks, [](const std::shared_ptr<AbstractTask>& task) { return task->IsDone(); });
     };
 
     while (!is_finished()) {
       executor_.WorkerProcessSingleItemNoWait();
     }
+
+    // Propagate any exception captured by a waited-on task. Without this, a nested ScheduleAndWaitForTasks from inside
+    // an executor thread would silently swallow inner-task failures, and the outer task — and on the worker, the
+    // whole invocation — would report success despite the failure.
+    for (const auto& task : tasks) {
+      if (task->HasException()) {
+        task->RethrowException();
+      }
+    }
   } else {
+    // Join ALL tasks before rethrowing: if an earlier task threw, the remaining tasks may still be running on other
+    // threads and must not be left running while this frame unwinds. Join everything first, then propagate the first
+    // captured exception.
     for (const auto& task : tasks) {
       task->Join();
+    }
+    for (const auto& task : tasks) {
+      if (task->HasException()) {
+        task->RethrowException();
+      }
     }
   }
 }
@@ -60,7 +77,7 @@ void FragmentScheduler::Submit(const std::shared_ptr<AbstractTask>& task) {
     return;
   }
 
-  executor_.Submit([this, task]() {
+  executor_.Submit([this, task] {
     task->Execute();
     OnTaskFinished(task);
   });

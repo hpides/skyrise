@@ -6,7 +6,7 @@
 
 namespace {
 
-time_t ConvertAwsDateTime(const Aws::Utils::DateTime aws_datetime) {
+time_t ConvertAwsDateTime(const Aws::Utils::DateTime& aws_datetime) {
   const auto seconds =
       std::chrono::duration_cast<std::chrono::seconds>(std::chrono::milliseconds(aws_datetime.Millis()));
   return seconds.count();
@@ -155,11 +155,11 @@ StorageError S3ObjectWriter::SinglePutUpload() {
     return StorageError(StorageErrorType::kInternalError);
   }
 
-  auto stream = std::make_shared<Aws::IOStream>(parts_.back().get());
+  auto const stream = std::make_shared<Aws::IOStream>(parts_.back().get());
   request.SetBucket(bucket_);
   request.SetKey(object_id_);
   request.SetBody(stream);
-  auto put_object_outcome = client_->PutObject(request);
+  auto const put_object_outcome = client_->PutObject(request);
   if (!put_object_outcome.IsSuccess()) {
     return GetErrorFromOutcome(put_object_outcome);
   }
@@ -188,7 +188,7 @@ StorageError S3Storage::CreateBucket(const std::shared_ptr<const Aws::S3::S3Clie
   Aws::S3::Model::CreateBucketRequest request;
   request.SetBucket(bucket);
 
-  auto outcome = client->CreateBucket(request);
+  auto const outcome = client->CreateBucket(request);
   if (!outcome.IsSuccess()) {
     return GetErrorFromOutcome(outcome);
   }
@@ -200,7 +200,7 @@ StorageError S3Storage::DeleteBucket(const std::shared_ptr<const Aws::S3::S3Clie
   Aws::S3::Model::DeleteBucketRequest request;
   request.SetBucket(bucket);
 
-  auto outcome = client->DeleteBucket(request);
+  auto const outcome = client->DeleteBucket(request);
   if (!outcome.IsSuccess()) {
     return GetErrorFromOutcome(outcome);
   }
@@ -212,7 +212,7 @@ StorageError S3Storage::Delete(const std::string& object_identifier) {
   request.SetBucket(bucket_);
   request.SetKey(object_identifier);
 
-  auto outcome = client_->DeleteObject(request);
+  auto const outcome = client_->DeleteObject(request);
   if (!outcome.IsSuccess()) {
     return GetErrorFromOutcome(outcome);
   }
@@ -280,6 +280,8 @@ StorageError S3MultipartUploader::Finalize() {
   multipart_upload_finished_condition_.wait(lock, [this] { return in_process_parts_count_ == 0; });
 
   if (storage_error_.IsError()) {
+    // Wait for every callback before aborting, so none can access a cleared part list.
+    CancelUpload();
     return storage_error_;
   }
 
@@ -292,7 +294,7 @@ StorageError S3MultipartUploader::Finalize() {
   request.SetUploadId(upload_id_);
   request.SetMultipartUpload(details);
 
-  auto outcome = client_->CompleteMultipartUpload(request);
+  auto const outcome = client_->CompleteMultipartUpload(request);
   if (!outcome.IsSuccess()) {
     CancelUpload();
     return GetErrorFromOutcome(outcome);
@@ -321,7 +323,7 @@ StorageError S3MultipartUploader::CancelUpload() {
   request.SetBucket(bucket_);
   request.SetKey(object_id_);
 
-  auto outcome = client_->AbortMultipartUpload(request);
+  auto const outcome = client_->AbortMultipartUpload(request);
   if (!outcome.IsSuccess()) {
     return GetErrorFromOutcome(outcome);
   }
@@ -334,9 +336,16 @@ StorageError S3MultipartUploader::CancelUpload() {
 }
 
 void S3MultipartUploader::UploadPartAsync(const std::shared_ptr<std::stringbuf>& buffer) {
-  auto stream = std::make_shared<Aws::IOStream>(buffer.get());
+  auto const stream = std::make_shared<Aws::IOStream>(buffer.get());
 
-  const int part_number = part_count_;
+  int part_number = 0;
+  {
+    // Register the part before submitting it. Callbacks may run while subsequent parts are being appended.
+    const std::scoped_lock<std::mutex> lock_guard(multipart_outcome_mutex_);
+    part_number = part_count_++;
+    ++in_process_parts_count_;
+    parts_.emplace_back();
+  }
   Aws::S3::Model::UploadPartRequest request;
   request.SetBucket(bucket_);
   request.SetKey(object_id_);
@@ -348,29 +357,26 @@ void S3MultipartUploader::UploadPartAsync(const std::shared_ptr<std::stringbuf>&
                             const Aws::S3::S3Client* /*client*/, const Aws::S3::Model::UploadPartRequest& /*request*/,
                             const Aws::S3::Model::UploadPartOutcome& outcome,
                             const std::shared_ptr<const Aws::Client::AsyncCallerContext>& /*context*/) {
+    const std::scoped_lock<std::mutex> lock_guard(multipart_outcome_mutex_);
     if (!outcome.IsSuccess()) {
-      CancelUpload();
-      SetError(GetErrorFromOutcome(outcome));
-      return;
+      if (!storage_error_.IsError()) {
+        storage_error_ = GetErrorFromOutcome(outcome);
+      }
+    } else {
+      const int part_index = part_number - 1;
+      parts_[part_index] =
+          Aws::S3::Model::CompletedPart().WithPartNumber(part_number).WithETag(outcome.GetResult().GetETag());
     }
-
-    std::lock_guard<std::mutex> lock_guard(multipart_outcome_mutex_);
-    const int part_index = part_number - 1;
-    parts_[part_index] =
-        Aws::S3::Model::CompletedPart().WithPartNumber(part_number).WithETag(outcome.GetResult().GetETag());
     in_process_parts_count_--;
     buffer->str("");
     multipart_upload_finished_condition_.notify_one();
   };
 
-  in_process_parts_count_++;
-  part_count_++;
-  parts_.emplace_back();
   client_->UploadPartAsync(request, callback);
 }
 
 void S3MultipartUploader::SetError(const StorageError& error) {
-  std::lock_guard<std::mutex> lock_guard(multipart_outcome_mutex_);
+  const std::scoped_lock<std::mutex> lock_guard(multipart_outcome_mutex_);
   storage_error_ = error;
 }
 
@@ -383,7 +389,7 @@ Aws::S3::Model::GetObjectRequest S3ObjectReader::CreateGetObjectRequest(ByteBuff
   Aws::S3::Model::GetObjectRequest request;
   request.SetBucket(bucket_);
   request.SetKey(object_id_);
-  request.SetResponseStreamFactory([buffer, stream]() {
+  request.SetResponseStreamFactory([buffer, stream] {
     buffer->Resize(0);
     stream->Reset(buffer);
     return new std::iostream(stream.get());
@@ -499,57 +505,76 @@ std::string S3ObjectReader::GetRangeStringForTail(size_t num_last_bytes) {
 
 StorageError S3ObjectReader::Close() { return StorageError::Success(); }
 
-StorageError S3ObjectReader::ReadObjectAsync(const std::shared_ptr<ObjectBuffer>& buffer,
-                                             std::optional<std::vector<std::pair<size_t, size_t>>> ranges_optional) {
-  const std::vector<std::pair<size_t, size_t>> byte_ranges =
-      BuildByteRanges(ranges_optional, GetObjectSize(), kS3ReadRequestSizeBytes, kParquetFooterSizeBytes);
-  const auto get_requests = BuildRequestsFromByteRanges(byte_ranges, buffer);
+StorageError S3ObjectReader::ReadObjectAsync(const std::shared_ptr<ObjectBuffer>& buffer) {
+  const auto get_requests = BuildRequestsFromByteRanges(buffer);
   return ProcessGetObjectRequestsAsync(get_requests);
 }
 
-std::shared_ptr<std::vector<Aws::S3::Model::GetObjectRequest>> S3ObjectReader::BuildRequestsFromByteRanges(
-    const std::vector<std::pair<size_t, size_t>>& ranges, const std::shared_ptr<ObjectBuffer>& buffer) {
-  auto requests = std::make_shared<std::vector<Aws::S3::Model::GetObjectRequest>>();
-  requests->reserve(ranges.size());
+std::shared_ptr<std::vector<S3ObjectReader::AsyncGetObjectRequest>> S3ObjectReader::BuildRequestsFromByteRanges(
+    const std::shared_ptr<ObjectBuffer>& buffer) {
+  auto requests = std::make_shared<std::vector<AsyncGetObjectRequest>>();
+  const auto* ranges_to_buffers = buffer->GetRequestBuffer();
+  requests->reserve(ranges_to_buffers->size());
 
-  for (const auto& [first_byte, last_byte] : ranges) {
-    bool read_entire_object = (first_byte == 0 && last_byte == kLastByteInFile);
-    std::string range_string;
-    if (!read_entire_object) {
-      range_string = GetRangeString(first_byte, last_byte);
+  for (const auto& range_to_buffer : *ranges_to_buffers) {
+    auto const first_byte = range_to_buffer.first.first;
+    auto const last_byte = range_to_buffer.first.second;
+    auto const byte_buffer = range_to_buffer.second;
+
+    if (byte_buffer->Size() == 0) {
+      bool const read_entire_object = (first_byte == 0 && last_byte == kLastByteInFile);
+      std::string range_string;
+      std::optional<size_t> expected_size;
+      if (!read_entire_object) {
+        // ObjectBuffer ranges are half-open [first, last); GetRangeString expects an inclusive last byte.
+        const size_t inclusive_last_byte = last_byte == kLastByteInFile ? kLastByteInFile : last_byte - 1;
+        range_string = GetRangeString(first_byte, inclusive_last_byte);
+        // For a bounded range we know exactly how many bytes to expect; full-object / open-ended reads do not.
+        if (last_byte != kLastByteInFile) {
+          expected_size = last_byte - first_byte;
+        }
+      }
+      requests->push_back({
+          .request = CreateGetObjectRequest(byte_buffer.get(), range_string),
+          .buffer = byte_buffer.get(),
+          .expected_size = expected_size,
+      });
     }
-    const auto byte_buffer = std::make_shared<ByteBuffer>(last_byte - first_byte);
-    requests->push_back(CreateGetObjectRequest(byte_buffer.get(), range_string));
-    buffer->AddBuffer({{first_byte, last_byte}, byte_buffer});
   }
   return requests;
 }
 
 StorageError S3ObjectReader::ProcessGetObjectRequestsAsync(
-    const std::shared_ptr<std::vector<Aws::S3::Model::GetObjectRequest>>& requests) {
+    const std::shared_ptr<std::vector<AsyncGetObjectRequest>>& requests) {
   std::unique_lock<std::mutex> lock(mutex_);
   StorageError storage_error = StorageError::Success();
   size_t remaining_request_count = requests->size();
 
-  const auto callback =
-      [this, &storage_error, &remaining_request_count](
-          const Aws::S3::S3Client* /*s3_client*/, const Aws::S3::Model::GetObjectRequest& /*request*/,
-          const Aws::Utils::Outcome<Aws::S3::Model::GetObjectResult /*result*/, Aws::S3::S3Error>& outcome,
-          const std::shared_ptr<const Aws::Client::AsyncCallerContext>& /*context*/) {
-        std::lock_guard<std::mutex> lock_guard(mutex_);
-        remaining_request_count--;
-        if (!outcome.IsSuccess()) {
-          storage_error = GetErrorFromOutcome(outcome);
-        }
-        condition_variable_.notify_one();
-      };
+  for (const auto& async_request : *requests) {
+    ByteBuffer* const buffer = async_request.buffer;
+    const std::optional<size_t> expected_size = async_request.expected_size;
 
-  for (const auto& request : *requests) {
-    const auto& headers = request.GetHeaders();
-    for (const auto& header : headers) {
-      AWS_LOGSTREAM_DEBUG("S3ObjectReader", "Header: " << header.first << " = " << header.second);
-    }
-    client_->GetObjectAsync(request, callback);
+    const auto callback =
+        [this, &storage_error, &remaining_request_count, buffer, expected_size](
+            const Aws::S3::S3Client* /*s3_client*/, const Aws::S3::Model::GetObjectRequest& /*request*/,
+            const Aws::Utils::Outcome<Aws::S3::Model::GetObjectResult /*result*/, Aws::S3::S3Error>& outcome,
+            const std::shared_ptr<const Aws::Client::AsyncCallerContext>& /*context*/) {
+          const std::scoped_lock<std::mutex> lock_guard(mutex_);
+          remaining_request_count--;
+          if (!outcome.IsSuccess()) {
+            storage_error = GetErrorFromOutcome(outcome);
+          } else if (expected_size.has_value() && buffer->Size() != expected_size.value()) {
+            // A successful (e.g. 206) response can still stream fewer bytes than the requested range (range past EOF,
+            // rare truncation). Surface it as a recoverable storage error instead of letting the short buffer trip
+            // MergeBuffers' exact-size assertion and abort the worker.
+            storage_error = StorageError(StorageErrorType::kIOError,
+                                         "S3 range read returned " + std::to_string(buffer->Size()) +
+                                             " bytes, expected " + std::to_string(expected_size.value()));
+          }
+          condition_variable_.notify_one();
+        };
+
+    client_->GetObjectAsync(async_request.request, callback);
   }
 
   condition_variable_.wait(lock, [&remaining_request_count] { return remaining_request_count == 0; });
@@ -562,7 +587,7 @@ size_t S3ObjectReader::GetObjectSize() {
     if (status.GetError()) {
       throw std::logic_error("Could not get status of object");  // Signal failure to std::istream.
     }
-    *object_size_ = status.GetSize();
+    object_size_ = status.GetSize();
   }
 
   return *object_size_;

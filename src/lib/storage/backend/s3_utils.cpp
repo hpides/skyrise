@@ -113,6 +113,9 @@ void EmptyS3Bucket(const std::shared_ptr<const Aws::S3::S3Client>& client, const
                                   .WithDelete(Aws::S3::Model::Delete().WithObjects(objects_to_delete)));
 
     Assert(delete_objects_outcome.IsSuccess(), delete_objects_outcome.GetError().GetMessage());
+    const auto& errors = delete_objects_outcome.GetResult().GetErrors();
+    Assert(errors.empty(), "Failed to delete '" + errors.front().GetKey() + "': " + errors.front().GetCode() + ": " +
+                               errors.front().GetMessage());
 
     if (!list_objects_result.GetIsTruncated()) {
       break;
@@ -122,7 +125,8 @@ void EmptyS3Bucket(const std::shared_ptr<const Aws::S3::S3Client>& client, const
 
 void EmptyAndDeleteS3Bucket(const std::shared_ptr<const Aws::S3::S3Client>& client, const Aws::String& bucket_name) {
   EmptyS3Bucket(client, bucket_name);
-  client->DeleteBucket(Aws::S3::Model::DeleteBucketRequest().WithBucket(bucket_name));
+  const auto outcome = client->DeleteBucket(Aws::S3::Model::DeleteBucketRequest().WithBucket(bucket_name));
+  Assert(outcome.IsSuccess(), outcome.GetError().GetMessage());
 }
 
 }  // namespace skyrise

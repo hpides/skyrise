@@ -36,7 +36,9 @@ std::string ReadFileToString(const std::string& filename) {
 }
 
 void WriteStringToFile(const std::string& content, const std::string& filename) {
-  std::ofstream out_stream(filename.c_str(), std::ios::out | std::ios::app);
+  // Replace the file. The benchmark executables write their result JSON with this function; appending to a file left
+  // by an earlier run produced a file with two JSON documents, which no parser accepts.
+  std::ofstream out_stream(filename.c_str(), std::ios::out | std::ios::trunc);
 
   if (!out_stream) {
     Fail(filename + " could not be opened.");

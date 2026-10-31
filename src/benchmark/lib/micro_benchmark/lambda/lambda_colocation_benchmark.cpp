@@ -35,10 +35,13 @@ LambdaColocationBenchmark::LambdaColocationBenchmark(std::shared_ptr<const CostC
 
       config->SetOnePayloadForAllFunctions(payload);
 
-      benchmark_configs_.emplace_back(LambdaBenchmarkParameters{.function_instance_size_mb = function_instance_size_mb,
-                                                                .concurrent_instance_count = concurrent_instance_count,
-                                                                .repetition_count = repetition_count},
-                                      config);
+      benchmark_configs_.emplace_back(
+          LambdaBenchmarkParameters{
+              .function_instance_size_mb = function_instance_size_mb,
+              .concurrent_instance_count = concurrent_instance_count,
+              .repetition_count = repetition_count,
+          },
+          config);
     }
   }
 }

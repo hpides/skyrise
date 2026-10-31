@@ -13,6 +13,7 @@
 namespace skyrise {
 
 class LoadTableTest : public ::testing::Test {
+ protected:
   void SetUp() override {
     storage_ = std::make_shared<TestStorage>();
 
@@ -33,7 +34,6 @@ class LoadTableTest : public ::testing::Test {
     table_float_int_ = std::make_shared<Table>(schema, std::move(chunks));
   }
 
- protected:
   std::shared_ptr<TestStorage> storage_;
   std::shared_ptr<Table> table_float_int_;
 };

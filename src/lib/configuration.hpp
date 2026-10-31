@@ -35,6 +35,29 @@ inline constexpr size_t kLambdaFunctionStatePollingTimeoutSeconds = 300;
 inline constexpr size_t kLambdaFunctionTimeoutSeconds = 300;
 
 /**
+ * The SQS response-collector long-polls for worker responses with a 20-second wait. If a worker is lost (its response
+ * is never delivered — e.g. it hard-crashed and never posted a result), the collector must not spin forever: after
+ * this many consecutive empty long-polls it gives up, synthesizes a failure result for the missing workers, and tears
+ * down so the coordinator can return a structured error.
+ *
+ * This bound MUST be strictly less than the coordinator's own Lambda timeout (kLambdaFunctionTimeoutSeconds). The
+ * coordinator and its workers share the same timeout, and the collector begins polling almost immediately after the
+ * coordinator boots; if the give-up window reached (or exceeded) the coordinator timeout, the coordinator would be
+ * force-killed first and the caller would see the runtime's opaque "Sandbox.Timedout" instead of the synthesized
+ * failure. We therefore cap the window at ~80% of the coordinator budget (240s / 20s = 12 polls), leaving ~60s for the
+ * coordinator to propagate the failure through the scheduler and respond.
+ */
+inline constexpr size_t kSqsResponseCollectorLongPollWaitSeconds = 20;
+
+/**
+ * Pause between empty short polls of the worker failure queue. The relay can interrupt this pause when the query
+ * finishes, so it does not delay query completion.
+ */
+inline constexpr int kFailureRelayPollIntervalMilliseconds = 250;
+inline constexpr size_t kSqsResponseCollectorMaxEmptyPollCount =
+    (kLambdaFunctionTimeoutSeconds * 4 / 5) / kSqsResponseCollectorLongPollWaitSeconds;
+
+/**
  * The interval for polling a service's state.
  */
 inline constexpr size_t kStatePollingIntervalMilliseconds = 100;
@@ -90,19 +113,19 @@ inline constexpr uint32_t kS3ReadRequestSizeBytes = 16_MB;
  * individual requests.
  * Warning: The duration is based on empirical evaluation and should be changed with caution.
  */
-static constexpr size_t kS3RequestTimeoutMs = 2000;
+inline constexpr size_t kS3RequestTimeoutMs = 2000;
 
 /**
  * The I/O thread pool for asynchronous requests must be aligned with the available vCPUs. This improves the stability
  * for multiple requests that are issued concurrently and enables to detect and re-trigger straggling requests.
  * Warning: The ratio is based on empirical evaluation and should be changed with caution.
  */
-static constexpr double kIoThreadPoolToCpuRatio = 2.7;
+inline constexpr double kIoThreadPoolToCpuRatio = 2.7;
 
 /**
  * The lifetime after which EC2 instances are forced to terminate.
  */
-static constexpr uint16_t kEc2TerminationGuardMinutes = 30;
+inline constexpr uint16_t kEc2TerminationGuardMinutes = 30;
 
 /**
  * The maximum number of workers for the execution of a PQP pipeline.
@@ -122,14 +145,14 @@ inline constexpr int kSqsApproximateQueueSizePollIntervalMilliseconds = 100;
 /**
  * The range of IP addresses (subnet) of the default VPC.
  */
-const Aws::String kDefaultSubnetId = "subnet-1225ae5f";
+inline const Aws::String kDefaultSubnetId = "subnet-1225ae5f";
 
 /**
  * The availability zone we commonly use in the benchmarks.
  */
-const Aws::String kDefaultAvailabilityZone = "us-east-1b";
-const Aws::String kDefaultSubnet = "subnet-3f66a260";
-const Aws::String kDefaultSecurityGroup = "sg-4a242c6a";
-const Aws::String kSshSecurityGroup = "sg-05fb6181d99306e8c";
+inline const Aws::String kDefaultAvailabilityZone = "us-east-1b";
+inline const Aws::String kDefaultSubnet = "subnet-3f66a260";
+inline const Aws::String kDefaultSecurityGroup = "sg-4a242c6a";
+inline const Aws::String kSshSecurityGroup = "sg-05fb6181d99306e8c";
 
 }  // namespace skyrise

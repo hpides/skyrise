@@ -46,7 +46,7 @@ class EnableMakeForPlanNode {
   // NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward)
   static std::shared_ptr<DerivedPlanNodeType> Make(ArgumentTypes&&... arguments) {
     if constexpr (sizeof...(ArgumentTypes) > 0) {
-      auto arguments_tuple = std::forward_as_tuple(arguments...);
+      auto const arguments_tuple = std::forward_as_tuple(arguments...);
 
       // Check if the last function argument represents a plan node (that can be set as an input).
       if constexpr (IsPlanNodeArgument<sizeof...(ArgumentTypes) - 1, ArgumentTypes...>::value) {

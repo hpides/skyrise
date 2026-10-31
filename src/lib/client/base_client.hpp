@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <mutex>
 
 #include <aws/core/auth/AWSCredentialsProvider.h>
 #include <aws/core/client/ClientConfiguration.h>
@@ -18,9 +19,9 @@ class BaseClient {
  public:
   BaseClient();
   BaseClient(const BaseClient&) = delete;
-  BaseClient(BaseClient&&) = default;
+  BaseClient(BaseClient&&) = delete;
   const BaseClient& operator=(const BaseClient&) = delete;
-  BaseClient& operator=(BaseClient&&) = default;
+  BaseClient& operator=(BaseClient&&) = delete;
 
   ~BaseClient() = default;
 
@@ -36,11 +37,15 @@ class BaseClient {
   static Aws::Client::ClientConfiguration GenerateClientConfig();
 
  private:
-  std::shared_ptr<const Aws::DynamoDB::DynamoDBClient> dynamodb_client_;
-  std::shared_ptr<const Aws::EFS::EFSClient> efs_client_;
-  std::shared_ptr<const Aws::Lambda::LambdaClient> lambda_client_;
-  std::shared_ptr<const Aws::S3::S3Client> s3_client_;
-  std::shared_ptr<const Aws::SQS::SQSClient> sqs_client_;
+  std::shared_ptr<Aws::Auth::EnvironmentAWSCredentialsProvider> credentials_provider_;
+  Aws::Client::ClientConfiguration client_configuration_;
+
+  mutable std::shared_ptr<const Aws::DynamoDB::DynamoDBClient> dynamodb_client_;
+  mutable std::shared_ptr<const Aws::EFS::EFSClient> efs_client_;
+  mutable std::shared_ptr<const Aws::Lambda::LambdaClient> lambda_client_;
+  mutable std::shared_ptr<const Aws::S3::S3Client> s3_client_;
+  mutable std::shared_ptr<const Aws::SQS::SQSClient> sqs_client_;
+  mutable std::mutex client_mutex_;
 
   Aws::String client_region_;
 

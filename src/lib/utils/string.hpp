@@ -19,12 +19,13 @@ inline const std::string kCharacterSetUpper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 inline const std::string kCharacterSetLower = "abcdefghijklmnopqrstuvwxyz";
 inline const std::string kCharacterSetDecimal = "0123456789";
 inline const std::string kCharacterSetHex = "0123456789abcdef";
+inline const std::string kCharacterSetAlphanumeric = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 
 /**
  * Crops @param file_path to ensure readable Assert messages.
  * E.g., "/long/path/1234/src/lib/file.cpp" becomes "src/lib/file.cpp"
  */
-constexpr std::string TrimSourceFilePath(const std::string& file_path) {
+inline std::string TrimSourceFilePath(const std::string& file_path) {
   const auto src_position = file_path.find("/src/");
   return src_position == std::string::npos ? file_path : file_path.substr(src_position + 1);
 }
@@ -65,11 +66,7 @@ std::string VectorToString(const std::vector<T>& vector, const std::string& deli
 /**
  * @return A randomly generated string.
  */
-// TODO(tobodner): Fix via std::format.
-// NOLINTNEXTLINE(performance-inefficient-string-concatenation)
-std::string RandomString(const size_t length, const std::string& character_set = kCharacterSetUpper +
-                                                                                 kCharacterSetLower +
-                                                                                 kCharacterSetDecimal);
+std::string RandomString(const size_t length, const std::string& character_set = kCharacterSetAlphanumeric);
 
 /**
  * @return The passed string is prefixed with a timestamp and suffixed with an 8 digit hash.

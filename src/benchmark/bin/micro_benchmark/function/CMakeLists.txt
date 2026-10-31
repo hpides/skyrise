@@ -13,11 +13,19 @@ target_link_libraries(
 
 aws_lambda_package_target(skyriseMinimalFunction)
 
-add_custom_target(
-    sized-functions ALL
+set(SIZED_FUNCTION_PACKAGES)
+foreach(size IN ITEMS 10 20 30 40 50 100)
+    list(APPEND SIZED_FUNCTION_PACKAGES ${CMAKE_PACKAGE_OUTPUT_DIRECTORY}/skyriseSizedFunction${size}MB.zip)
+endforeach()
+add_custom_command(
+    OUTPUT ${SIZED_FUNCTION_PACKAGES}
     COMMAND ${CMAKE_SOURCE_DIR}/script/benchmark/build/sized_function_packager.sh ${CMAKE_PACKAGE_OUTPUT_DIRECTORY}
-    DEPENDS aws-lambda-package-skyriseMinimalFunction
+    DEPENDS ${CMAKE_PACKAGE_OUTPUT_DIRECTORY}/skyriseMinimalFunction.zip
+        ${CMAKE_SOURCE_DIR}/script/benchmark/build/sized_function_packager.sh
+    COMMENT "Packaging sized Lambda functions"
+    VERBATIM
 )
+add_custom_target(sized-functions ALL DEPENDS ${SIZED_FUNCTION_PACKAGES})
 
 add_executable(
     skyriseNetworkIoFunction

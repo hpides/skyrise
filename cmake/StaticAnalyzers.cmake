@@ -2,8 +2,9 @@
 if(SKYRISE_ENABLE_CLANG_TIDY)
     find_program(CLANG_TIDY clang-tidy)
     if(CLANG_TIDY)
-        # Configuration in .clang-tidy file
-        set(CMAKE_CXX_CLANG_TIDY ${CLANG_TIDY})
+        # Always use Skyrise's configuration, including when a source includes headers from a dependency that ships
+        # an incompatible .clang-tidy file.
+        set(CMAKE_CXX_CLANG_TIDY ${CLANG_TIDY} --config-file=${PROJECT_SOURCE_DIR}/.clang-tidy)
         message(STATUS "Clang-Tidy enabled")
     else()
         message(FATAL_ERROR "Clang-Tidy requested but executable not found")
@@ -17,7 +18,7 @@ if(SKYRISE_ENABLE_CPPCHECK)
         set(CMAKE_CXX_CPPCHECK ${CPPCHECK}
             --enable=all
             --inconclusive
-            --std=c++17
+            --std=c++23
             --suppress=missingInclude
         )
         message(STATUS "Cppcheck enabled")

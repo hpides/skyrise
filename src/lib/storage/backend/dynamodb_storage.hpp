@@ -33,7 +33,7 @@ class DynamoDbObjectWriter : public ObjectWriter {
 
 class DynamoDbObjectReader : public ObjectReader {
  public:
-  DynamoDbObjectReader(std::shared_ptr<const Aws::DynamoDB::DynamoDBClient> client, const std::string table_name,
+  DynamoDbObjectReader(std::shared_ptr<const Aws::DynamoDB::DynamoDBClient> client, std::string table_name,
                        std::string object_id);
 
   /**

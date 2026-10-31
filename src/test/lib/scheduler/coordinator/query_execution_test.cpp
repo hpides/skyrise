@@ -15,7 +15,7 @@
 namespace skyrise {
 
 class AwsQueryExecutionTest : public ::testing::Test {
- public:
+ protected:
   void SetUp() override {
     client_ = std::make_shared<CoordinatorClient>();
     coordinator_function_name_ = GetUniqueName(kCoordinatorFunctionName);
@@ -25,17 +25,16 @@ class AwsQueryExecutionTest : public ::testing::Test {
                     std::vector<FunctionConfig>{
                         {GetFunctionZipFilePath(kCoordinatorBinaryName), coordinator_function_name_, 2000, true},
                         {GetFunctionZipFilePath(kWorkerBinaryName), worker_function_name_, 2000, true}},
-                    false);
+                    false, client_->GetSqsClient());
 
     executor_ = std::make_shared<LambdaExecutor>(client_, worker_function_name_);
   }
 
   void TearDown() override {
-    DeleteFunction(client_->GetLambdaClient(), worker_function_name_);
-    DeleteFunction(client_->GetLambdaClient(), coordinator_function_name_);
+    DeleteFunction(client_->GetLambdaClient(), worker_function_name_, client_->GetSqsClient());
+    DeleteFunction(client_->GetLambdaClient(), coordinator_function_name_, client_->GetSqsClient());
   }
 
- protected:
   const AwsApi aws_api_;
   std::shared_ptr<CoordinatorClient> client_;
   std::string worker_function_name_;

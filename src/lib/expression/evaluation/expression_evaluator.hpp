@@ -93,6 +93,9 @@ class ExpressionEvaluator final {
   std::shared_ptr<ExpressionResult<Result>> EvaluateIsNullExpression(const IsNullExpression& expression);
 
   template <typename Result>
+  std::shared_ptr<ExpressionResult<Result>> EvaluateLikeExpression(const BinaryPredicateExpression& expression);
+
+  template <typename Result>
   std::shared_ptr<ExpressionResult<Result>> EvaluateLogicalExpression(const LogicalExpression& expression);
 
   template <typename Result>

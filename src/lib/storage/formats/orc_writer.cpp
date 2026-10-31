@@ -27,21 +27,21 @@ void skyrise::OrcFormatWriter::Initialize(const TableColumnDefinitions& schema) 
 void skyrise::OrcFormatWriter::ProcessChunk(std::shared_ptr<const Chunk> chunk) {
   std::vector<std::shared_ptr<arrow::Array>> columns;
   for (size_t i = 0; i < chunk->GetColumnCount(); ++i) {
-    auto segment = chunk->GetSegment(i);
+    auto const segment = chunk->GetSegment(i);
     columns.emplace_back(CopySegmentToArrowArray(segment).ValueOrDie());
   }
 
-  auto record_batch = arrow::RecordBatch::Make(schema_, chunk->Size(), columns);
-  arrow::Status status = writer_->Write(*record_batch);
+  auto const record_batch = arrow::RecordBatch::Make(schema_, chunk->Size(), columns);
+  const arrow::Status status = writer_->Write(*record_batch);
 }
 
 template <class BuilderType, typename ValueSegmentType>
 arrow::Result<std::shared_ptr<arrow::Array>> OrcFormatWriter::ValueSegmentToArray(ValueSegmentType* segment) {
   BuilderType builder;
   auto& segment_values = segment->Values();
-  auto& null_values = segment->NullValues();
 
   if (segment->IsNullable()) {
+    auto& null_values = segment->NullValues();
     for (size_t i = 0; i < segment->Size(); ++i) {
       ARROW_RETURN_NOT_OK(null_values[i] ? builder.AppendNull() : builder.Append(segment_values[i]));
     }
@@ -71,7 +71,7 @@ arrow::Result<std::shared_ptr<arrow::Array>> OrcFormatWriter::CopySegmentToArrow
   }
 }
 
-void skyrise::OrcFormatWriter::Finalize() { arrow::Status status = writer_->Close(); }
+void skyrise::OrcFormatWriter::Finalize() { const arrow::Status status = writer_->Close(); }
 
 std::shared_ptr<arrow::DataType> OrcFormatWriter::SkyriseTypeToOrcType(DataType type) {
   switch (type) {

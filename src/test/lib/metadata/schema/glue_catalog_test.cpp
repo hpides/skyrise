@@ -52,7 +52,7 @@ class AwsGlueCatalogTest : public ::testing::Test {
     for (size_t i = 0; i < a->KeyConstraints().size(); ++i) {
       EXPECT_EQ(a->KeyConstraints()[i], b->KeyConstraints()[i]);
     }
-  };
+  }
 
   AwsApi aws_api_;
   std::string database_name_;

@@ -20,7 +20,7 @@ const std::string kTestExportBucketName = "test_target_bucket";
 namespace skyrise {
 
 class CompilationContextTest : public ::testing::Test {
- public:
+ protected:
   void SetUp() override {
     mock_catalog_ = std::make_shared<MockCatalog>();
 
@@ -37,7 +37,6 @@ class CompilationContextTest : public ::testing::Test {
     compilation_context_ = std::make_shared<CompilationContext>(request, mock_catalog_);
   }
 
- protected:
   std::shared_ptr<MockCatalog> mock_catalog_;
   std::shared_ptr<CompilationContext> compilation_context_;
 };

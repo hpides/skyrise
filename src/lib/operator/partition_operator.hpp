@@ -15,15 +15,17 @@ namespace skyrise {
 class PartitionOperator : public AbstractOperator {
  public:
   PartitionOperator(std::shared_ptr<AbstractOperator> input,
-                    std::shared_ptr<AbstractPartitioningFunction> partitioning_function);
+                    std::shared_ptr<AbstractPartitioningFunction> partitioning_function, bool sort_within_partition);
 
   const std::string& Name() const override;
 
- private:
+ protected:
   std::shared_ptr<const Table> OnExecute(
       const std::shared_ptr<OperatorExecutionContext>& operator_execution_context) override;
 
+ private:
   const std::shared_ptr<AbstractPartitioningFunction> partitioning_function_;
+  const bool sort_within_partition_;
 };
 
 }  // namespace skyrise

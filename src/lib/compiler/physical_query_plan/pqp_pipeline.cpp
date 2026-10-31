@@ -4,8 +4,46 @@
 #include <boost/container_hash/hash.hpp>
 
 #include "pqp_utils.hpp"
+#include "storage/formats/parquet_metadata.hpp"
 
 namespace skyrise {
+
+void PqpPipeline::SetInputObjectMetadata(const std::unordered_map<std::string, ObjectReference>& produced_objects) {
+  std::unordered_map<std::string, std::shared_ptr<parquet::FileMetaData>> metadata_by_object;
+  for (const auto& [target_uri, object] : produced_objects) {
+    if (!object.parquet_metadata.empty()) {
+      Assert(!object.partitions.has_value(), "Producer metadata must describe the complete output object.");
+      metadata_by_object.emplace(target_uri, DeserializeParquetMetadata(object.parquet_metadata));
+    }
+  }
+
+  for (auto& fragment : fragment_definitions_) {
+    for (auto& [identity, objects] : fragment.identity_to_objects) {
+      for (auto& object : objects) {
+        const auto uri = object.S3Uri();
+        const auto producer = produced_objects.find(uri);
+        if (producer != produced_objects.end()) {
+          object.bucket_name = producer->second.bucket_name;
+          object.identifier = producer->second.identifier;
+          object.size_bytes = producer->second.size_bytes;
+          object.parquet_metadata.clear();
+        }
+        const auto iter = metadata_by_object.find(uri);
+        if (iter == metadata_by_object.end()) {
+          continue;
+        }
+        auto metadata = iter->second;
+        if (object.partitions.has_value()) {
+          for (const auto partition : *object.partitions) {
+            Assert(partition >= 0 && partition < metadata->num_row_groups(), "Invalid producer row-group index.");
+          }
+          metadata = metadata->Subset(*object.partitions);
+        }
+        object.parquet_metadata = SerializeParquetMetadata(metadata);
+      }
+    }
+  }
+}
 
 PqpPipeline::PqpPipeline(std::string identity, const std::shared_ptr<AbstractOperatorProxy>& pipeline_plan)
     : identity_(std::move(identity)) {
@@ -42,10 +80,10 @@ const std::vector<PipelineFragmentDefinition>& PqpPipeline::FragmentDefinitions(
 
 void PqpPipeline::SetAsPredecessorOf(std::shared_ptr<PqpPipeline> successor_pipeline) {
   if constexpr (SKYRISE_DEBUG) {
-    auto iter = std::find_if(successor_pipeline->predecessors_.cbegin(), successor_pipeline->predecessors_.cend(),
-                             [this](const auto& existing_predecessor_pipeline) {
-                               return existing_predecessor_pipeline.lock().get() == this;
-                             });
+    auto const iter = std::find_if(successor_pipeline->predecessors_.cbegin(), successor_pipeline->predecessors_.cend(),
+                                   [this](const auto& existing_predecessor_pipeline) {
+                                     return existing_predecessor_pipeline.lock().get() == this;
+                                   });
     Assert(iter == successor_pipeline->predecessors_.cend(), "PqpPipeline is already set as a predecessor!");
   }
   successor_pipeline->predecessors_.emplace_back(weak_from_this());
@@ -110,6 +148,6 @@ size_t PqpPipeline::ResultCacheHash(bool skip_synthetic_pipelines) const {
   }
 
   return hash;
-};
+}
 
 }  // namespace skyrise

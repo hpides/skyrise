@@ -20,7 +20,7 @@ class TaskExecutor : public Noncopyable {
   explicit TaskExecutor(size_t num_threads);
   ~TaskExecutor();
 
-  void Submit(std::function<void(void)> job);
+  void Submit(std::function<void()> job);
   void WorkerProcessSingleItemNoWait();
   bool IsExecutorThread();
 

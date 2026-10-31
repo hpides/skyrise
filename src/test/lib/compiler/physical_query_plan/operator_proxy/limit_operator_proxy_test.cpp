@@ -13,7 +13,7 @@ namespace skyrise {
 using namespace skyrise::expression_functional;  // NOLINT(google-build-using-namespace)
 
 class LimitOperatorProxyTest : public ::testing::Test {
- public:
+ protected:
   void SetUp() override {}
 };
 
@@ -65,14 +65,13 @@ TEST_F(LimitOperatorProxyTest, DeepCopy) {
 }
 
 TEST_F(LimitOperatorProxyTest, CreateOperatorInstance) {
-  // TODO(tobodner): Adjust test when adding the operator implementation.
   // clang-format off
   const auto limit_proxy =
   LimitOperatorProxy::Make(Value_(100),
     ImportOperatorProxy::Make(std::vector<ObjectReference>{ObjectReference("bucket_name", "import.orc")}, std::vector<ColumnId>{ColumnId{0}}));
 
   // clang-format on
-  EXPECT_THROW(limit_proxy->GetOrCreateOperatorInstance(), std::logic_error);
+  EXPECT_TRUE(limit_proxy->GetOrCreateOperatorInstance());
 }
 
 }  // namespace skyrise

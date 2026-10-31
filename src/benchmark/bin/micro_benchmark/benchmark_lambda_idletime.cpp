@@ -15,7 +15,7 @@ int main(int argc, char* argv[]) {
 
     const cxxopts::ParseResult& parse_result = executable.GetParseResult(argc, argv);
 
-    auto benchmark = std::make_shared<skyrise::LambdaIdletimeBenchmark>(
+    auto const benchmark = std::make_shared<skyrise::LambdaIdletimeBenchmark>(
         executable.GetCostCalculator(), parse_result["function_instance_sizes_mb"].as<std::vector<size_t>>(),
         parse_result["concurrent_instance_counts"].as<std::vector<size_t>>(),
         parse_result["repetition_count"].as<size_t>(),

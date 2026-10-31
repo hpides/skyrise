@@ -28,23 +28,22 @@ std::shared_ptr<AbstractCompilerConfig> AbstractCompilerConfig::FromJson(const A
       magic_enum::enum_cast<ScaleFactor>(json.GetString(kCoordinatorRequestScaleFactorAttribute)).value();
   const ObjectReference shuffle_storage =
       ObjectReference::FromJson(json.GetObject(kCoordinatorRequestShuffleStorageAttribute));
+  const Aws::Utils::Json::JsonValue query_configuration =
+      json.GetObject(kCoordinatorRequestQueryConfigurationAttribute).Materialize();
 
   switch (compiler_name) {
     case CompilerName::kEtl:
       return std::make_shared<EtlPqpGeneratorConfig>(compiler_name, query_id, scale_factor, shuffle_storage);
-    case CompilerName::kProcessMining:
-      Fail("PQP generator for process mining queries is not implemented.");
-    case CompilerName::kSql:
-      Fail("Compiler for SQL queries is not implemented.");
     case CompilerName::kTpch:
-      return std::make_shared<TpchPqpGeneratorConfig>(compiler_name, query_id, scale_factor, shuffle_storage);
-    case CompilerName::kTpcxbb:
-      Fail("PQP generator for TPCx-BB queries is not implemented.");
+      return std::make_shared<TpchPqpGeneratorConfig>(compiler_name, query_id, scale_factor, shuffle_storage,
+                                                      query_configuration);
     default:
       Fail("Unknown compiler configuration.");
   }
 }
 
+// Base fields only; subclasses override to add their own attributes (e.g. TpchPqpGeneratorConfig adds
+// query_configuration_). See TpchPqpGeneratorConfig::ToJson.
 Aws::Utils::Json::JsonValue AbstractCompilerConfig::ToJson() const {
   Aws::Utils::Json::JsonValue serialized_compiler_config;
   serialized_compiler_config

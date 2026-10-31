@@ -10,7 +10,8 @@
 namespace skyrise {
 
 // Predicate representation for Join operators consists of one column of each input side and a join predicate.
-// TODO(tobodner): Move JoinOperatorPredicate to hash_join_operator.hpp
+// Used by both HashJoinOperator and SortedMergeJoinOperator (and any future
+// join operator built on top of AbstractJoinOperator).
 struct JoinOperatorPredicate {
   ColumnId column_id_left;
   ColumnId column_id_right;

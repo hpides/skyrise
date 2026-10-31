@@ -71,7 +71,7 @@ enum class Ec2InstanceType : std::uint8_t {
   kC6GN12XLarge,
   kC6GN16XLarge,
   // C7gn instances.
-  kC7GN2XLarge
+  kC7GN2XLarge,
 };
 
 size_t Ec2InstanceMemorySizeMiB(Ec2InstanceType instance_type);

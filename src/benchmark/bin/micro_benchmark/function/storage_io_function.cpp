@@ -33,7 +33,8 @@
 namespace skyrise {
 
 aws::lambda_runtime::invocation_response StorageIoFunction::OnHandleRequest(
-    const Aws::Utils::Json::JsonView& request) const {
+    const Aws::Utils::Json::JsonView& request,
+    std::optional<std::shared_ptr<RequestTracker>> /* request_tracker */) const {
   const std::string invocation_start_timestamp = GetFormattedTimestamp("%Y%m%dT%H%M%S");
 
   const int concurrent_instance_count = request.GetInteger("concurrent_instance_count");
@@ -73,10 +74,10 @@ aws::lambda_runtime::invocation_response StorageIoFunction::OnHandleRequest(
   }
 
   const std::string measurement_start_timestamp = GetFormattedTimestamp("%Y%m%dT%H%M%S");
-  auto measurement_start = std::chrono::system_clock::now();
+  auto const measurement_start = std::chrono::system_clock::now();
 
   for (int i = 0; i < object_count; ++i) {
-    const auto callback = [&, i]() {
+    const auto callback = [&, i] {
       const std::string object_id = object_prefix + "/repetition-" + std::to_string(repetition) + "/invocation-" +
                                     std::to_string(invocation) + "/object-" + std::to_string(i);
 
@@ -108,24 +109,24 @@ aws::lambda_runtime::invocation_response StorageIoFunction::OnHandleRequest(
             const auto& error = outcome.GetError();
             return StorageError(StorageErrorType::kIOError, error.GetMessage());
           }
-          DynamoDbItem result = outcome.GetResult().GetItem();
+          const DynamoDbItem result = outcome.GetResult().GetItem();
         } else {
           return StorageError(StorageErrorType::kOperationNotSupported);
         }
         // EFS.
       } else if (storage_type == StorageSystem::kEfs) {
-        std::filesystem::path path(kEfsMountPoint.data() + object_id);
+        const std::filesystem::path path(kEfsMountPoint.data() + object_id);
         std::filesystem::create_directories(path.parent_path());
         if (operation_type == StorageOperation::kWrite) {
           std::ofstream stream;
           request_start = std::chrono::steady_clock::now();
           stream.open(path, std::ios::out | std::ios::binary);
-          auto pos_before_write = stream.tellp();
+          auto const pos_before_write = stream.tellp();
           if (pos_before_write == std::ofstream::pos_type(-1)) {
             return StorageError(StorageErrorType::kIOError);
           }
           stream.write(object_content.c_str(), object_size_bytes);
-          auto pos_after_write = stream.tellp();
+          auto const pos_after_write = stream.tellp();
           if (std::cmp_not_equal((pos_after_write - pos_before_write), object_size_bytes)) {
             return StorageError(StorageErrorType::kIOError);
           }
@@ -178,7 +179,7 @@ aws::lambda_runtime::invocation_response StorageIoFunction::OnHandleRequest(
           Aws::S3::Model::GetObjectRequest request;
           request.SetBucket(container_name);
           request.SetKey(object_id);
-          request.SetResponseStreamFactory([buffer, stream]() {
+          request.SetResponseStreamFactory([buffer, stream] {
             buffer->Resize(0);
             stream->Reset(buffer.get());
             return new std::iostream(stream.get());
@@ -193,10 +194,10 @@ aws::lambda_runtime::invocation_response StorageIoFunction::OnHandleRequest(
           return StorageError(StorageErrorType::kOperationNotSupported);
         }
       }
-      Aws::Utils::Json::JsonValue request_latency = Aws::Utils::Json::JsonValue().AsDouble(
+      const Aws::Utils::Json::JsonValue request_latency = Aws::Utils::Json::JsonValue().AsDouble(
           std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - request_start).count());
       {
-        std::lock_guard<std::mutex> guard(array_mutex);
+        const std::scoped_lock<std::mutex> guard(array_mutex);
         request_latencies_ms[i] = request_latency;
       }
       return StorageError::Success();
@@ -204,7 +205,7 @@ aws::lambda_runtime::invocation_response StorageIoFunction::OnHandleRequest(
     if (object_size_bytes > 1_KB) {
       work_queue.Push(std::async(std::launch::deferred, callback));
     } else {
-      StorageError result = callback();
+      const StorageError result = callback();
       if (result.GetType() != StorageErrorType::kNoError) {
         AWS_LOGSTREAM_ERROR(kBenchmarkTag.c_str(), result.GetMessage())
         error_message = result.GetMessage();
@@ -215,7 +216,7 @@ aws::lambda_runtime::invocation_response StorageIoFunction::OnHandleRequest(
   }
 
   for (int j = 0; j < thread_count; ++j) {
-    thread_pool.emplace_back([&]() {
+    thread_pool.emplace_back([&] {
       std::future<StorageError> work;
       bool has_work = work_queue.TryPop(&work);
       while (has_work) {
@@ -240,8 +241,8 @@ aws::lambda_runtime::invocation_response StorageIoFunction::OnHandleRequest(
   }
   work_queue.Close();
 
-  auto measurement_end = std::chrono::system_clock::now();
-  double measurement_duration_ms =
+  auto const measurement_end = std::chrono::system_clock::now();
+  const double measurement_duration_ms =
       std::chrono::duration<double, std::milli>(measurement_end - measurement_start).count();
   const std::string measurement_end_timestamp = GetFormattedTimestamp("%Y%m%dT%H%M%S");
 

@@ -1,34 +1,41 @@
 #!/bin/bash
 
-# Sets variables describing the most recent Docker image version
-# shellcheck source=script/build/docker/image.conf
-# shellcheck disable=SC1094
-source "$(dirname "$0")"/image.conf
-
-USER="$(id -u)"
-GROUP="$(id -g)"
-SOURCE_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../" || exit; pwd)
-PROJECT_MOUNT_POINT="/tmp/skyrise"
-
-AWS_ACCESS_KEY_ID=$(aws --profile default configure get aws_access_key_id)
-AWS_SECRET_ACCESS_KEY=$(aws --profile default configure get aws_secret_access_key)
-
-if [[ "$#" -eq 0 ]]; then
-  GTEST_FILTER_FLAGS=""
-elif [[ "$#" -eq 1 ]] && [[ $1 == --gtest_filter=* ]]; then
-  GTEST_FILTER_FLAGS=$1
-else
-  echo "Call this script either without parameters or with --gtest_filter=\"..\""
-  exit
+set -euo pipefail
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+run_args=()
+test_args=()
+filter_set=false
+use_aws=false
+while (( $# )); do
+    case "$1" in
+        -h|--help)
+            cat <<'HELP'
+Usage: run_tests.sh [--aws] [--build-dir DIR] [Google Test arguments...]
+Runs local tests by default (--gtest_filter=-Aws*), with no AWS CLI or credentials required.
+Use --aws to enable AWS credentials and the full suite, or supply a narrower --gtest_filter.
+Examples:
+  run_tests.sh
+  run_tests.sh --gtest_filter='HashJoinOperatorTest.*'
+  run_tests.sh --aws --gtest_filter='AwsS3StorageTest.*'
+HELP
+            exit 0
+            ;;
+        --aws) use_aws=true; run_args+=(--aws) ;;
+        -b|--build-dir)
+            [[ $# -ge 2 && -n $2 ]] || { echo "Missing build directory" >&2; exit 1; }
+            run_args+=(--build-dir "$2"); shift
+            ;;
+        --gtest_filter=*) filter_set=true; test_args+=("$1") ;;
+        --gtest_filter)
+            [[ $# -ge 2 && -n $2 ]] || { echo "Missing test filter" >&2; exit 1; }
+            filter_set=true; test_args+=("--gtest_filter=$2"); shift
+            ;;
+        --gtest_*|--help=*) test_args+=("$1") ;;
+        *) echo "Unknown argument: $1. Use --help for usage." >&2; exit 1 ;;
+    esac
+    shift
+done
+if [[ $filter_set == false && $use_aws == false ]]; then
+    test_args+=(--gtest_filter=-Aws*)
 fi
-
-COMMAND="cd cmake-build-debug && bin/skyriseTest $GTEST_FILTER_FLAGS"
-
-DOCKER_COMMAND="docker run --rm -it \
-                           --user ${USER}:${GROUP} \
-                           --volume ${SOURCE_DIR}:${PROJECT_MOUNT_POINT} \
-                           -e AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID} \
-                           -e AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY} \
-                           ${IMAGE_PREFIX}/${IMAGE_NAME}-${IMAGE_DATE} bash -c \"cd ${PROJECT_MOUNT_POINT} && ${COMMAND}\""
-
-eval "${DOCKER_COMMAND}"
+exec "$script_dir/run.sh" ${run_args[@]+"${run_args[@]}"} -- bin/skyriseTest ${test_args[@]+"${test_args[@]}"}

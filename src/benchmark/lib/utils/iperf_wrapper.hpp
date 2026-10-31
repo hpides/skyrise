@@ -8,7 +8,7 @@ class iperf_test;
 namespace skyrise {
 
 /**
- * This is a simple wrapper around the the IPerf library.
+ * This is a simple wrapper around the IPerf library.
  * We wrap it to avoid linking issues across the AWS SDK and libiperf.
  */
 class IperfWrapper {

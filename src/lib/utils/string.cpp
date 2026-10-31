@@ -29,7 +29,7 @@ std::string RandomString(const size_t length, const std::string& character_set) 
   std::uniform_int_distribution<size_t> uniform_distribution(0, character_set.size() - 1);
 
   std::string random_string(length, '0');
-  std::ranges::generate(random_string, [&]() { return character_set[uniform_distribution(random_generator)]; });
+  std::ranges::generate(random_string, [&] { return character_set[uniform_distribution(random_generator)]; });
 
   return random_string;
 }

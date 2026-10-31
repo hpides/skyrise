@@ -1,6 +1,8 @@
 #pragma once
 
 #include <map>
+#include <memory>
+#include <mutex>
 #include <optional>
 #include <regex>
 #include <string>
@@ -36,6 +38,12 @@ struct Ec2Pricing {
   long double price_per_hour;
 };
 
+struct PricingSqs {
+  long double price_standard_requests;
+  long double price_fifo_requests;
+  long double price_fair_requests;
+};
+
 namespace usage_type_lambda {
 inline const std::string kRequestArm{"Request-ARM"};
 inline const std::string kRequestX86{"Request"};
@@ -61,20 +69,30 @@ inline const std::string kXrayTracesAccessed{"XRay-TracesAccessed"};
 inline const std::string kXrayTracesStored{"XRay-TracesStored"};
 }  // namespace usage_type_xray
 
+namespace usage_type_sqs {
+inline const std::string kStandardRequests{"Requests-RBP"};
+inline const std::string kFifoRequests{"Requests-FIFO-RBP"};
+inline const std::string kFairRequests{"Requests-Fair-RBP"};
+}  // namespace usage_type_sqs
+
 /*
- * The Pricing class fetches and stores pricing information for the AWS services that Skyrise is built on using the AWS
- * Pricing SDK. The ClientConfiguration contains the region of the Price List endpoint to speak to. From the currently
- * available two endpoints at us-east-1 and ap-south-1, we always use us-east-1.
+ * The Pricing class lazily fetches and caches pricing information for the AWS services that Skyrise is built on using
+ * the AWS Pricing SDK. The ClientConfiguration contains the region of the Price List endpoint to speak to. From the
+ * currently available two endpoints at us-east-1 and ap-south-1, we always use us-east-1. Prices can alternatively be
+ * supplied directly, which allows consumers that already have price data to avoid API calls.
  */
 
 class Pricing {
  public:
   Pricing(std::shared_ptr<const Aws::Pricing::PricingClient> pricing_client, const std::string& client_region);
+  Pricing(const PricingLambda& pricing_lambda, const PricingS3& pricing_s3, const PricingXray& pricing_xray,
+          const PricingSqs& pricing_sqs, const std::map<Aws::EC2::Model::InstanceType, Ec2Pricing>& ec2_pricing = {});
 
   std::shared_ptr<Ec2Pricing> GetEc2Pricing(const Aws::EC2::Model::InstanceType ec2_instance_type) const;
   const std::shared_ptr<PricingLambda>& GetLambdaPricing() const;
   const std::shared_ptr<PricingS3>& GetS3Pricing() const;
   const std::shared_ptr<PricingXray>& GetXrayPricing() const;
+  const std::shared_ptr<PricingSqs>& GetSqsPricing() const;
 
  private:
   std::map<Aws::String, long double> FetchPricing(
@@ -84,12 +102,18 @@ class Pricing {
       const Aws::String& service_code, const Aws::String& next_token,
       const std::optional<Aws::EC2::Model::InstanceType>& ec2_instance_type = std::nullopt) const;
 
+  struct PricingCache {
+    std::mutex mutex;
+    std::shared_ptr<PricingLambda> pricing_lambda;
+    std::shared_ptr<PricingS3> pricing_s3;
+    std::shared_ptr<PricingXray> pricing_xray;
+    std::shared_ptr<PricingSqs> pricing_sqs;
+    std::map<Aws::EC2::Model::InstanceType, std::shared_ptr<Ec2Pricing>> ec2_pricing;
+  };
+
   const std::shared_ptr<const Aws::Pricing::PricingClient> pricing_client_;
   const std::string client_region_;
-
-  std::shared_ptr<PricingLambda> pricing_lambda_;
-  std::shared_ptr<PricingS3> pricing_s3_;
-  std::shared_ptr<PricingXray> pricing_xray_;
+  const std::shared_ptr<PricingCache> pricing_cache_;
 
   static inline const std::unordered_map<Aws::String, Aws::String> kRegionToLocation = {
       {Aws::Region::AWS_GLOBAL, "Global"},
@@ -116,7 +140,8 @@ class Pricing {
       {Aws::Region::CN_NORTHWEST_1, "China (Ningxia)"},
       {Aws::Region::ME_SOUTH_1, "Middle East (Bahrain)"},
       {Aws::Region::US_GOV_WEST_1, "AWS GovCloud (US)"},
-      {Aws::Region::US_GOV_EAST_1, "AWS GovCloud (US-East)"}};
+      {Aws::Region::US_GOV_EAST_1, "AWS GovCloud (US-East)"},
+  };
 
   static inline const std::regex kUsageTypePrefixRegex = std::regex("^[A-Z]{2,3}\\d?-");
 };

@@ -1,5 +1,6 @@
 #include <map>
 #include <mutex>
+#include <set>
 #include <vector>
 
 #include "scheduler/coordinator/lambda_executor.hpp"
@@ -9,6 +10,10 @@ namespace skyrise {
 class MockExecutor : public AbstractPqpPipelineFragmentExecutor {
  public:
   std::map<std::string, size_t> pipeline_sleep_ms;
+
+  // Pipelines listed here will report is_success=false in their callback.
+  std::set<std::string> fail_pipelines;
+  std::map<std::string, ObjectReference> output_objects;
 
   std::vector<std::string> GetExecutionOrder() {
     std::vector<std::string> tmp = pipeline_execution_order_;

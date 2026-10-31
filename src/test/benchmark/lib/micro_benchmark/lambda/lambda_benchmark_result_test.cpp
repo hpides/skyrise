@@ -7,9 +7,17 @@
 #include <aws/core/utils/base64/Base64.h>
 #include <gtest/gtest.h>
 
+#include "testing/aws_test.hpp"
+
 namespace skyrise {
 
-TEST(LambdaBenchmarkResultTest, InvocationResultAndLogResult) {
+// The AWS SDK delegates Base64 encoding and decoding to the AWS Common Runtime, which requires an initialized API.
+class LambdaBenchmarkResultTest : public ::testing::Test {
+ protected:
+  const AwsApi aws_api_;
+};
+
+TEST_F(LambdaBenchmarkResultTest, InvocationResultAndLogResult) {
   LambdaInvocationResult invocation_result_0("0");
 
   EXPECT_FALSE(invocation_result_0.IsComplete());
@@ -84,16 +92,19 @@ TEST(LambdaBenchmarkResultTest, InvocationResultAndLogResult) {
   EXPECT_EQ(invocation_result_1.GetResponseBody().GetString("sqs_message"), "hello");
 }
 
-TEST(LambdaBenchmarkResultTest, ConcurrencyStressTest) {
+TEST_F(LambdaBenchmarkResultTest, ConcurrencyStressTest) {
   static constexpr size_t kConcurrentInstanceCount = 1000;
   static constexpr size_t kRepetitionCount = 10;
 
-  const auto benchmark_start = std::chrono::steady_clock::now();
+  // LambdaBenchmarkResult timestamps itself with std::chrono::system_clock. The bracketing measurements below must use
+  // the same clock: comparing a system_clock interval against a steady_clock one lets NTP slew make the inner interval
+  // appear longer than the outer one, which intermittently fails the duration assertions under load.
+  const auto benchmark_start = std::chrono::system_clock::now();
 
   LambdaBenchmarkResult result(kConcurrentInstanceCount, kRepetitionCount, nullptr);
 
   for (size_t i = 0; i < kRepetitionCount; ++i) {
-    const auto repetition_start = std::chrono::steady_clock::now();
+    const auto repetition_start = std::chrono::system_clock::now();
     EXPECT_FALSE(result.HasRepetitionFinished(i));
 
     std::vector<std::future<void>> registration_futures;
@@ -113,7 +124,7 @@ TEST(LambdaBenchmarkResultTest, ConcurrencyStressTest) {
     }
 
     ASSERT_TRUE(result.HasRepetitionFinished(i));
-    const auto repetition_end = std::chrono::steady_clock::now();
+    const auto repetition_end = std::chrono::system_clock::now();
     const double max_repetition_duration =
         std::chrono::duration<double, std::milli>(repetition_end - repetition_start).count();
 
@@ -122,7 +133,7 @@ TEST(LambdaBenchmarkResultTest, ConcurrencyStressTest) {
   }
   result.SetEndTime();
   ASSERT_TRUE(result.IsResultComplete());
-  const auto benchmark_end = std::chrono::steady_clock::now();
+  const auto benchmark_end = std::chrono::system_clock::now();
   const double max_benchmark_duration =
       std::chrono::duration<double, std::milli>(benchmark_end - benchmark_start).count();
   EXPECT_GT(result.GetDurationMs(), 0.0);
@@ -147,7 +158,7 @@ TEST(LambdaBenchmarkResultTest, ConcurrencyStressTest) {
   EXPECT_EQ(benchmark_repetitions[3].GetInvocationResults()[2].GetResponseBody().AsString(), "abc");
 }
 
-TEST(LambdaBenchmarkResultTest, FunctionWarmingCost) {
+TEST_F(LambdaBenchmarkResultTest, FunctionWarmingCost) {
   static constexpr size_t kRepetitionCount = 10;
   static constexpr size_t kInvocationCount = 10;
   LambdaBenchmarkResult result(kRepetitionCount, kInvocationCount, nullptr);

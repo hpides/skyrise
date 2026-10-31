@@ -19,7 +19,7 @@ enum class StorageErrorType : std::uint8_t {
   kPermissionDenied,
   kTemporary,
   kUninitialized,
-  kUnknown
+  kUnknown,
 };
 
 class StorageError {

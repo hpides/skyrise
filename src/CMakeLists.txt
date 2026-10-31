@@ -1,5 +1,5 @@
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 26)
 
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
     add_compile_definitions(
@@ -15,7 +15,7 @@ else()
         BOOST_STACKTRACE_USE_NOOP)
 endif()
 
-if(SKYRISE_ENABLE_SIGNAL_HANDLER_TESTS STREQUAL "OFF")
+if(NOT SKYRISE_ENABLE_SIGNAL_HANDLER_TESTS)
     add_compile_definitions(
         SKYRISE_SIGNAL_HANDLER_EXIT=1
     )
@@ -25,13 +25,23 @@ else()
     )
 endif()
 
+# Base warnings
 list(APPEND compile_options -pthread -Wall -Wextra -Wpedantic -Werror)
-list(APPEND compile_options -Wno-deprecated-declarations -Wno-deprecated-enum-float-conversion -Wno-unknown-pragmas)
+# Suppressed warnings
+list(APPEND compile_options -Wno-deprecated-declarations -Wno-unknown-pragmas)
+# Additional warnings
+list(APPEND compile_options -Wshadow -Wnull-dereference -Wdouble-promotion -Wformat=2)
 
 # Specific flags to exploit Graviton2 processor features (c.f. https://github.com/aws/aws-graviton-getting-started)
-if (${CMAKE_HOST_SYSTEM_PROCESSOR} STREQUAL "aarch64" AND SKYRISE_BUILD_GRAVITON2)
+if (CMAKE_HOST_SYSTEM_PROCESSOR STREQUAL "aarch64" AND SKYRISE_BUILD_GRAVITON2)
     message(STATUS "Graviton2 optimizations enabled")
     list(APPEND compile_options -mcpu=neoverse-n1)
+endif()
+
+# Release-specific optimizations: hide symbols for better devirtualization/inlining and enable dead code elimination.
+if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
+    list(APPEND compile_options -fvisibility=hidden -fvisibility-inlines-hidden -ffunction-sections -fdata-sections)
+    add_link_options(-Wl,--gc-sections)
 endif()
 
 add_compile_options(${compile_options})

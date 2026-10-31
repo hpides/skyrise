@@ -54,7 +54,7 @@ size_t AbstractExpression::Hash() const {
 
 ExpressionType AbstractExpression::GetExpressionType() const { return type_; }
 
-std::vector<std::shared_ptr<AbstractExpression>> AbstractExpression::GetArguments() const { return arguments_; }
+const std::vector<std::shared_ptr<AbstractExpression>>& AbstractExpression::GetArguments() const { return arguments_; }
 
 std::string AbstractExpression::AsColumnName() const { return Description(DescriptionMode::kColumnName); }
 

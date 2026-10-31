@@ -63,7 +63,7 @@ ObjectStatus GetFileStatus(const std::string& filename, size_t num_characters_hi
 }  // namespace
 
 FilesystemWriter::FilesystemWriter(const std::string& filename) {
-  std::filesystem::path path(filename);
+  const std::filesystem::path path(filename);
   std::filesystem::create_directories(path.parent_path());
   out_.open(filename.c_str(), std::ios::out | std::ios::binary);
 }
@@ -75,14 +75,14 @@ FilesystemWriter::~FilesystemWriter() {
 }
 
 StorageError FilesystemWriter::Write(const char* data, size_t length) {
-  auto pos_before_write = out_.tellp();
+  auto const pos_before_write = out_.tellp();
   if (pos_before_write == std::ofstream::pos_type(-1)) {
     return StorageError(StorageErrorType::kIOError);
   }
 
   out_.write(data, length);
 
-  auto pos_after_write = out_.tellp();
+  auto const pos_after_write = out_.tellp();
   if (std::cmp_not_equal(pos_after_write - pos_before_write, length)) {
     return StorageError(StorageErrorType::kIOError);
   }

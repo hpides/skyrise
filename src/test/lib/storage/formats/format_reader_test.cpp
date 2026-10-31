@@ -34,7 +34,7 @@ class FormatReaderTest : public ::testing::Test {
       file_format_ = "orc";
       invalid_file_error_message_ = "Could not open ORC input source '<Buffer>': File size too small";
     }
-  };
+  }
 
   static std::shared_ptr<Chunk> CreateChunkWithMockData() {
     // Create some dummy data
@@ -79,7 +79,7 @@ class FormatReaderTest : public ::testing::Test {
     using Options = typename Formatter::second_type::second_type;
     const Options options;
     auto object_writer = mock_storage_->OpenForWriting(object_name_);
-    auto chunk = CreateChunkWithMockData();
+    auto const chunk = CreateChunkWithMockData();
     Writer writer(options);
     writer.SetOutputHandler([&object_writer](const char* data, size_t length) { object_writer->Write(data, length); });
     writer.Initialize(CreateSchemaForChunk());
@@ -164,7 +164,7 @@ TYPED_TEST(FormatReaderTest, TypeSupport) {
 
   ASSERT_FALSE(reader->HasError());
   ASSERT_TRUE(reader->HasNext());
-  auto schema = reader->GetSchema();
+  auto const schema = reader->GetSchema();
 
   EXPECT_EQ(schema->size(), 4);
   EXPECT_EQ(schema->at(0).name, "a_timestamp");
@@ -205,7 +205,7 @@ TYPED_TEST(FormatReaderTest, DateAsNumericValue) {
 
   ASSERT_FALSE(reader->HasError());
   ASSERT_TRUE(reader->HasNext());
-  auto schema = reader->GetSchema();
+  auto const schema = reader->GetSchema();
 
   EXPECT_EQ(schema->size(), 4);
 
@@ -231,7 +231,7 @@ TYPED_TEST(FormatReaderTest, ReadMoreChunksThanAvailable) {
   }
 
   EXPECT_FALSE(reader->HasError());
-  auto chunk = reader->Next();
+  auto const chunk = reader->Next();
   EXPECT_EQ(chunk, nullptr);
 }
 

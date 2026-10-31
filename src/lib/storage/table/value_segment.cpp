@@ -77,7 +77,7 @@ const std::vector<bool>& ValueSegment<T>::NullValues() const {
 
 template <typename T>
 void ValueSegment<T>::SetNullValue(ChunkOffset chunk_offset) {
-  const std::lock_guard<std::mutex> lock{null_value_modification_mutex_};
+  const std::scoped_lock<std::mutex> lock{null_value_modification_mutex_};
   (*null_values_)[chunk_offset] = true;
 }
 
@@ -90,7 +90,7 @@ template <typename T>
 void ValueSegment<T>::Resize(size_t size) {
   values_.resize(size);
   if (IsNullable()) {
-    const std::lock_guard<std::mutex> lock{null_value_modification_mutex_};
+    const std::scoped_lock<std::mutex> lock{null_value_modification_mutex_};
     null_values_->resize(size);
   }
 }

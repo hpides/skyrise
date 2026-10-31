@@ -51,9 +51,11 @@ bool LambdaResultLog::HasXrayTraceId() const {
 }
 
 std::vector<LambdaResultLogKey> LambdaResultLog::GetAllResultLogKeys() {
-  return {LambdaResultLogKey::kBilledDuration, LambdaResultLogKey::kDuration,   LambdaResultLogKey::kInitDuration,
-          LambdaResultLogKey::kMaxMemoryUsed,  LambdaResultLogKey::kMemorySize, LambdaResultLogKey::kRequestId,
-          LambdaResultLogKey::kXrayTraceId};
+  return {
+      LambdaResultLogKey::kBilledDuration, LambdaResultLogKey::kDuration,   LambdaResultLogKey::kInitDuration,
+      LambdaResultLogKey::kMaxMemoryUsed,  LambdaResultLogKey::kMemorySize, LambdaResultLogKey::kRequestId,
+      LambdaResultLogKey::kXrayTraceId,
+  };
 }
 
 std::string LambdaResultLog::ToString(const LambdaResultLogKey result_log_key) {

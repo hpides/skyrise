@@ -24,7 +24,7 @@ void PartitionedChunkWriter::ProcessChunk(std::shared_ptr<const Chunk> chunk) {
     return;
   }
 
-  auto writer_callback = [this](const char* data, size_t length) {
+  auto const writer_callback = [this](const char* data, size_t length) {
     const StorageError error = current_output_object_->Write(data, length);
     if (error) {
       this->SetError(error);

@@ -55,9 +55,9 @@ TableCheckMatrix TableToMatrix(const std::shared_ptr<const Table>& table) {
   ChunkOffset chunk_offset = kHeaderSize;
   ChunkOffset tmp_chunk_offset = 0;
   for (ChunkId chunk_id = 0; chunk_id < table->ChunkCount(); ++chunk_id) {
-    auto chunk = table->GetChunk(chunk_id);
+    auto const chunk = table->GetChunk(chunk_id);
     for (ColumnId column_id = 0; column_id < table->GetColumnCount(); ++column_id) {
-      auto segment = chunk->GetSegment(column_id);
+      auto const segment = chunk->GetSegment(column_id);
       for (tmp_chunk_offset = 0; tmp_chunk_offset < segment->Size(); ++tmp_chunk_offset) {
         matrix[chunk_offset + tmp_chunk_offset][column_id] = (*segment)[tmp_chunk_offset];
       }
@@ -189,16 +189,16 @@ std::optional<std::string> CheckTableEqual(const std::shared_ptr<const Table>& a
           mismatched_cells.emplace_back(row_id, column_id);
         }
       } else if (actual_table->ColumnDataType(column_id) == DataType::kFloat) {
-        auto* actual_value = std::get_if<float>(&actual_matrix[row_id][column_id]);
-        auto* expected_value = std::get_if<float>(&expected_matrix[row_id][column_id]);
+        auto const* actual_value = std::get_if<float>(&actual_matrix[row_id][column_id]);
+        auto const* expected_value = std::get_if<float>(&expected_matrix[row_id][column_id]);
         if (!actual_value || !expected_value ||
             !AlmostEquals(static_cast<double>(*actual_value), static_cast<double>(*expected_value),
                           float_comparison_mode)) {
           mismatched_cells.emplace_back(row_id, column_id);
         }
       } else if (actual_table->ColumnDataType(column_id) == DataType::kDouble) {
-        auto* actual_value = std::get_if<double>(&actual_matrix[row_id][column_id]);
-        auto* expected_value = std::get_if<double>(&expected_matrix[row_id][column_id]);
+        auto const* actual_value = std::get_if<double>(&actual_matrix[row_id][column_id]);
+        auto const* expected_value = std::get_if<double>(&expected_matrix[row_id][column_id]);
         if (!actual_value || !expected_value || !AlmostEquals(*actual_value, *expected_value, float_comparison_mode)) {
           mismatched_cells.emplace_back(row_id, column_id);
         }

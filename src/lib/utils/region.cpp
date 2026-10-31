@@ -14,12 +14,12 @@ namespace skyrise {
 std::string GetAwsRegion() {
   // Lambda provides the AWS region in the environment.
   // NOLINTNEXTLINE(concurrency-mt-unsafe)
-  char* aws_region = std::getenv("AWS_REGION");
+  const char* aws_region = std::getenv("AWS_REGION");
 
   if (!aws_region) {
     // If we are on an EC2 instance, we fetch the region from the metadata service.
     Aws::Internal::InitEC2MetadataClient();
-    auto client = Aws::Internal::GetEC2MetadataClient();
+    auto const client = Aws::Internal::GetEC2MetadataClient();
     return client ? client->GetCurrentRegion() : "";
   }
 

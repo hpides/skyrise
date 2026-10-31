@@ -20,7 +20,7 @@ std::shared_ptr<OperatorTask> OperatorTask::AddOperatorTasksRecursively(
     const std::shared_ptr<AbstractOperator>& any_operator,
     std::unordered_map<std::shared_ptr<AbstractOperator>, std::shared_ptr<OperatorTask>>* operator_to_task,
     const std::shared_ptr<OperatorExecutionContext>& operator_execution_context) {
-  auto potential_task = operator_to_task->find(any_operator);
+  auto const potential_task = operator_to_task->find(any_operator);
   if (potential_task != operator_to_task->end()) {
     return potential_task->second;
   }
@@ -28,7 +28,7 @@ std::shared_ptr<OperatorTask> OperatorTask::AddOperatorTasksRecursively(
   std::shared_ptr<OperatorTask> task = std::make_shared<OperatorTask>(any_operator, operator_execution_context);
   operator_to_task->emplace(any_operator, task);
 
-  auto add_operator_subtasks = [&](const std::shared_ptr<skyrise::AbstractOperator>& any_operator) {
+  auto const add_operator_subtasks = [&](const std::shared_ptr<skyrise::AbstractOperator>& any_operator) {
     if (any_operator) {
       const std::shared_ptr<skyrise::OperatorTask> operator_task =
           AddOperatorTasksRecursively(any_operator, operator_to_task, operator_execution_context);

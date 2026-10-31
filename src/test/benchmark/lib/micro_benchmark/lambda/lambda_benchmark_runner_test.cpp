@@ -5,6 +5,7 @@
 #include "client/coordinator_client.hpp"
 #include "micro_benchmark/lambda/lambda_benchmark_config.hpp"
 #include "testing/aws_test.hpp"
+#include "testing/mock_cost_calculator.hpp"
 
 namespace skyrise {
 
@@ -53,9 +54,9 @@ class AwsLambdaBenchmarkRunnerTest : public ::testing::Test {
   const AwsApi aws_api_;
   const CoordinatorClient client_;
   const Aws::String client_region_ = client_.GetClientRegion();
-  LambdaBenchmarkRunner benchmark_runner_ = LambdaBenchmarkRunner(
-      client_.GetIamClient(), client_.GetLambdaClient(), client_.GetSqsClient(),
-      std::make_shared<CostCalculator>(client_.GetPricingClient(), client_region_), client_region_);
+  LambdaBenchmarkRunner benchmark_runner_ =
+      LambdaBenchmarkRunner(client_.GetIamClient(), client_.GetLambdaClient(), client_.GetSqsClient(),
+                            CreateMockCostCalculator(), client_region_);
 };
 
 TEST_F(AwsLambdaBenchmarkRunnerTest, RunConfigWithSyncInvocation) {
@@ -67,10 +68,11 @@ TEST_F(AwsLambdaBenchmarkRunnerTest, RunConfigWithSyncInvocation) {
                                                                     false, kMemorySize, "", 2, 3, {})),
       std::make_shared<LambdaBenchmarkConfig>(
           LambdaBenchmarkConfig(kFunctionName, "", Warmup::kYesOnInitialRepetition, DistinctFunctionPerRepetition::kNo,
-                                EventQueue::kNo, false, kMemorySize, "", 2, 1, {[&]() { ++after_repetition_count; }})),
-      std::make_shared<LambdaBenchmarkConfig>(
-          LambdaBenchmarkConfig(kFunctionName, "", Warmup::kYesOnEveryRepetition, DistinctFunctionPerRepetition::kYes,
-                                EventQueue::kNo, false, kMemorySize, "", 2, 1, {}))};
+                                EventQueue::kNo, false, kMemorySize, "", 2, 1, {[&] { ++after_repetition_count; }})),
+      std::make_shared<LambdaBenchmarkConfig>(LambdaBenchmarkConfig(kFunctionName, "", Warmup::kYesOnEveryRepetition,
+                                                                    DistinctFunctionPerRepetition::kYes,
+                                                                    EventQueue::kNo, false, kMemorySize, "", 2, 1, {})),
+  };
 
   for (const auto& benchmark_config : benchmark_configs) {
     RunConfig(benchmark_config);

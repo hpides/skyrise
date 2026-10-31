@@ -9,7 +9,7 @@ void ConcurrentErrorState::SetError(const StorageError& error) {
     return;
   }
 
-  const std::lock_guard guard(error_mutex_);
+  const std::scoped_lock guard(error_mutex_);
   if (error_.IsError()) {
     return;
   }

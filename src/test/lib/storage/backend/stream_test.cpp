@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include "mock_storage.hpp"
+#include "storage/io_handle/object_buffer.hpp"
 
 namespace skyrise {
 
@@ -121,7 +122,7 @@ TEST_F(StreamTest, TestGetFilesize) {
   // The AWS SDK uses this trick to determine the size of a payload.
   auto stream = GetStreamLarge();
   stream.seekg(0, std::ios_base::end);
-  auto filesize = static_cast<size_t>(stream.tellg());
+  auto const filesize = static_cast<size_t>(stream.tellg());
   EXPECT_EQ(filesize, kTestObjectLargeSize);
 }
 
@@ -187,6 +188,62 @@ TEST(DelegateStreamTest, RelativeSeeking) {
   golden_stream << "X";
   EXPECT_EQ(golden_stream.str(), "ABX");
   EXPECT_EQ(golden_stream.str(), std::string(stream_buffer.CharData(), stream_buffer.Size()));
+}
+
+// The ObjectReader base class serves ReadObjectAsync through synchronous ranged reads for readers that do not
+// override it. MockReader does not override ReadObjectAsync, so calling it reaches the base class, which must fill
+// every registered (empty) range buffer with the object's bytes at that range and leave filled buffers alone.
+TEST(AbstractStorageTest, ObjectReaderReadObjectAsyncDefaultFallsBackToRead) {
+  const std::string content = "0123456789abcdefghij";
+  MockReader reader(std::make_shared<std::string>(content), "object");
+  auto const buffer = std::make_shared<ObjectBuffer>();
+  EXPECT_FALSE(reader.ReadObjectAsync(buffer).IsError());  // Nothing registered, nothing to read.
+
+  auto const head = std::make_shared<ByteBuffer>(5);
+  auto const middle = std::make_shared<ByteBuffer>(4);
+  buffer->AddBuffer({{0, 5}, head});
+  buffer->AddBuffer({{10, 14}, middle});
+  EXPECT_FALSE(reader.ReadObjectAsync(buffer).IsError());
+  EXPECT_EQ(std::string(head->CharData(), head->Size()), "01234");
+  EXPECT_EQ(std::string(middle->CharData(), middle->Size()), "abcd");
+
+  auto const tail = buffer->Read(10, 4);
+  EXPECT_EQ(std::string(tail->CharData(), tail->Size()), "abcd");
+}
+
+TEST(AbstractStorageTest, ObjectReaderReadObjectAsyncRejectsShortBoundedReads) {
+  for (const size_t first_byte : {0u, 2u, 5u}) {
+    MockReader reader(std::make_shared<std::string>("hello"), "object");
+    const auto buffer = std::make_shared<ObjectBuffer>();
+    const auto bytes = std::make_shared<ByteBuffer>();
+    buffer->AddBuffer({{first_byte, 10}, bytes});
+
+    const auto error = reader.ReadObjectAsync(buffer);
+    EXPECT_EQ(error.GetType(), StorageErrorType::kIOError);
+    EXPECT_NE(error.GetMessage().find("expected " + std::to_string(10 - first_byte)), std::string::npos);
+    // A partial response must not be mistaken for an already completed range on a subsequent call.
+    EXPECT_EQ(reader.ReadObjectAsync(buffer).GetType(), StorageErrorType::kIOError);
+  }
+}
+
+TEST(AbstractStorageTest, ObjectReaderReadObjectAsyncSupportsOpenEndedRanges) {
+  const std::string content = "hello";
+  for (const size_t first_byte : {0u, 2u}) {
+    MockReader reader(std::make_shared<std::string>(content), "object");
+    const auto buffer = std::make_shared<ObjectBuffer>();
+    const auto bytes = std::make_shared<ByteBuffer>();
+    buffer->AddBuffer({{first_byte, ObjectReader::kLastByteInFile}, bytes});
+
+    EXPECT_FALSE(reader.ReadObjectAsync(buffer).IsError());
+    EXPECT_EQ(std::string(bytes->CharData(), bytes->Size()), content.substr(first_byte));
+  }
+}
+
+TEST(AbstractStorageTest, ObjectReaderReadObjectAsyncPropagatesReadErrors) {
+  MockReader reader;
+  const auto buffer = std::make_shared<ObjectBuffer>();
+  buffer->AddBuffer({{0, 5}, std::make_shared<ByteBuffer>()});
+  EXPECT_EQ(reader.ReadObjectAsync(buffer).GetType(), StorageErrorType::kNotFound);
 }
 
 }  // namespace skyrise

@@ -168,10 +168,10 @@ std::shared_ptr<AbstractOperator> ImportOperatorProxy::CreateOperatorInstanceRec
   // of this proxy operator. However, if ImportOptions was not set, the default ImportOptions must be used. In this
   // case, the object format must be derived from the object keys and their respective file extension.
   if (!import_options_) {
-    auto first_object = object_references_.front();
-    auto partitions = first_object.partitions;
+    auto const first_object = object_references_.front();
+    auto const partitions = first_object.partitions;
     const std::string first_object_key = first_object.identifier;
-    auto specifies_format = [&first_object_key](const std::string& file_extension) -> bool {
+    auto const specifies_format = [&first_object_key](const std::string& file_extension) -> bool {
       if (first_object_key.size() <= file_extension.size()) {
         return false;
       }

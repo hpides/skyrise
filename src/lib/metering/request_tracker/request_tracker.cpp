@@ -21,14 +21,13 @@ std::string GetKey(const Aws::String& serviceName, const Aws::String& requestNam
 }  // namespace
 
 void RequestTracker::Install(Aws::SDKOptions* options) {
-  options->monitoringOptions.customizedMonitoringFactory_create_fn.emplace_back(
-      [request_tracker = shared_from_this()]() {
-        return Aws::MakeUnique<RequestMonitorFactory>(kBaseTag.data(), request_tracker);
-      });
+  options->monitoringOptions.customizedMonitoringFactory_create_fn.emplace_back([request_tracker = shared_from_this()] {
+    return Aws::MakeUnique<RequestMonitorFactory>(kBaseTag.data(), request_tracker);
+  });
 }
 
 void RequestTracker::Reset() {
-  const std::lock_guard<std::mutex> lock(counter_mutex_);
+  const std::scoped_lock<std::mutex> lock(counter_mutex_);
 
   request_counters_.clear();
 }
@@ -66,35 +65,35 @@ void RequestTracker::WriteSummaryToJson(Aws::Utils::Json::JsonValue* json) const
 }
 
 std::unordered_map<std::string, RequestTracker::Statistics> RequestTracker::GetRequests() const {
-  const std::lock_guard<std::mutex> lock(counter_mutex_);
+  const std::scoped_lock<std::mutex> lock(counter_mutex_);
 
   return request_counters_;
 }
 
 void RequestTracker::RegisterRequestFailed(const Aws::String& service_name, const Aws::String& request_name) {
   const std::string key = GetKey(service_name, request_name);
-  const std::lock_guard<std::mutex> lock(counter_mutex_);
+  const std::scoped_lock<std::mutex> lock(counter_mutex_);
 
   ++request_counters_[key].failed;
 }
 
 void RequestTracker::RegisterRequestFinished(const Aws::String& service_name, const Aws::String& request_name) {
   const std::string key = GetKey(service_name, request_name);
-  const std::lock_guard<std::mutex> lock(counter_mutex_);
+  const std::scoped_lock<std::mutex> lock(counter_mutex_);
 
   ++request_counters_[key].finished;
 }
 
 void RequestTracker::RegisterRequestRetried(const Aws::String& service_name, const Aws::String& request_name) {
   const std::string key = GetKey(service_name, request_name);
-  const std::lock_guard<std::mutex> lock(counter_mutex_);
+  const std::scoped_lock<std::mutex> lock(counter_mutex_);
 
   ++request_counters_[key].retried;
 }
 
 void RequestTracker::RegisterRequestSucceeded(const Aws::String& service_name, const Aws::String& request_name) {
   const std::string key = GetKey(service_name, request_name);
-  const std::lock_guard<std::mutex> lock(counter_mutex_);
+  const std::scoped_lock<std::mutex> lock(counter_mutex_);
 
   ++request_counters_[key].succeeded;
 }

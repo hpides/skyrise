@@ -11,7 +11,7 @@ using LambdaSegmentDurations = std::map<Aws::String, std::chrono::duration<doubl
 class LambdaSegmentAnalyzer {
  public:
   explicit LambdaSegmentAnalyzer(std::shared_ptr<const Aws::XRay::XRayClient> xray_client)
-      : xray_client_(std::move(xray_client)) {};
+      : xray_client_(std::move(xray_client)) {}
 
   std::map<Aws::String, std::unordered_set<Aws::String>> GetTraceIds(
       const std::vector<Aws::String>& function_names,
@@ -29,8 +29,8 @@ class LambdaSegmentAnalyzer {
       const std::chrono::time_point<std::chrono::system_clock>& end_time);
   static LambdaSegmentDurations CreateLambdaSegmentDurations();
 
-  size_t GetNumAccessedTraces() const { return num_accessed_traces_; };
-  size_t GetNumScannedTraces() const { return num_scanned_traces_; };
+  size_t GetNumAccessedTraces() const { return num_accessed_traces_; }
+  size_t GetNumScannedTraces() const { return num_scanned_traces_; }
 
  private:
   const std::shared_ptr<const Aws::XRay::XRayClient> xray_client_;

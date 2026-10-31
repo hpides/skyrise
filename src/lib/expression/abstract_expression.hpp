@@ -25,7 +25,7 @@ enum class ExpressionType : uint8_t {
   kPqpColumn,
   kPredicate,
   kUnaryMinus,
-  kValue
+  kValue,
 };
 
 /**
@@ -64,7 +64,7 @@ class AbstractExpression : public std::enable_shared_from_this<AbstractExpressio
    */
   enum class DescriptionMode : uint8_t {
     kColumnName,  // Returns only the column name
-    kDetailed     // Additionally includes the address of referenced nodes
+    kDetailed,    // Additionally includes the address of referenced nodes
   };
   virtual std::string Description(const DescriptionMode mode = DescriptionMode::kDetailed) const = 0;
 
@@ -83,7 +83,7 @@ class AbstractExpression : public std::enable_shared_from_this<AbstractExpressio
 
   ExpressionType GetExpressionType() const;
 
-  std::vector<std::shared_ptr<AbstractExpression>> GetArguments() const;
+  const std::vector<std::shared_ptr<AbstractExpression>>& GetArguments() const;
 
  protected:
   /**
@@ -135,12 +135,12 @@ struct ExpressionSharedPtrHash final {
  * std::shared_ptr<AbstractExpression>.
  */
 struct ExpressionSharedPtrEqual final {
-  size_t operator()(const std::shared_ptr<const AbstractExpression>& expression_a,
-                    const std::shared_ptr<const AbstractExpression>& expression_b) const {
+  bool operator()(const std::shared_ptr<const AbstractExpression>& expression_a,
+                  const std::shared_ptr<const AbstractExpression>& expression_b) const {
     return *expression_a == *expression_b;
   }
-  size_t operator()(const std::shared_ptr<AbstractExpression>& expression_a,
-                    const std::shared_ptr<AbstractExpression>& expression_b) const {
+  bool operator()(const std::shared_ptr<AbstractExpression>& expression_a,
+                  const std::shared_ptr<AbstractExpression>& expression_b) const {
     return *expression_a == *expression_b;
   }
 };

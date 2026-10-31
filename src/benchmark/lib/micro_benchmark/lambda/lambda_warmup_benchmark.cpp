@@ -34,14 +34,18 @@ LambdaWarmupBenchmark::LambdaWarmupBenchmark(std::shared_ptr<const CostCalculato
             false, function_instance_size_mb, "", concurrent_instance_count, repetition_count);
         config->SetWarmupStrategy(std::make_shared<ConfigurableWarmupStrategy>(false, provisioning_factor));
         const LambdaWarmupBenchmarkParameters parameters{
-            .base_parameters = {.function_instance_size_mb = function_instance_size_mb,
-                                .concurrent_instance_count = concurrent_instance_count,
-                                .repetition_count = repetition_count,
-                                .after_repetition_delay_min = 0},
+            .base_parameters =
+                {
+                    .function_instance_size_mb = function_instance_size_mb,
+                    .concurrent_instance_count = concurrent_instance_count,
+                    .repetition_count = repetition_count,
+                    .after_repetition_delay_min = 0,
+                },
             .warmup_strategy = config->GetWarmupStrategy()->Name(),
             .is_provisioned = enable_provisioned_concurrency,
             .provisioning_factor = provisioning_factor,
-            .warmup_interval_min = 0};
+            .warmup_interval_min = 0,
+        };
         configs_.emplace_back(parameters, config);
       }
 
@@ -51,12 +55,16 @@ LambdaWarmupBenchmark::LambdaWarmupBenchmark(std::shared_ptr<const CostCalculato
             false, function_instance_size_mb, "", concurrent_instance_count, repetition_count);
         config->SetWarmupStrategy(std::make_shared<ProvisionedConcurrencyWarmUpStrategy>());
         const LambdaWarmupBenchmarkParameters parameters{
-            .base_parameters = {.function_instance_size_mb = function_instance_size_mb,
-                                .concurrent_instance_count = concurrent_instance_count,
-                                .repetition_count = repetition_count},
+            .base_parameters =
+                {
+                    .function_instance_size_mb = function_instance_size_mb,
+                    .concurrent_instance_count = concurrent_instance_count,
+                    .repetition_count = repetition_count,
+                },
             .warmup_strategy = config->GetWarmupStrategy()->Name(),
             .is_provisioned = enable_provisioned_concurrency,
-            .provisioning_factor = 1.0};
+            .provisioning_factor = 1.0,
+        };
         configs_.emplace_back(parameters, config);
       }
     }

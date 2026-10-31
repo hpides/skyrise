@@ -17,7 +17,7 @@ TEST_F(SchemaSerializationTest, SerializeTableColumnDefinition) {
   };
   TableColumnDefinitions deserialized_definition;
 
-  auto buffer = std::make_shared<std::stringstream>();
+  auto const buffer = std::make_shared<std::stringstream>();
   BinarySerializationStream serializer(buffer);
   serializer << definition;
   serializer >> deserialized_definition;

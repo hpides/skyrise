@@ -35,7 +35,6 @@ class LambdaBenchmarkConfig : public AbstractBenchmarkConfig {
   const Warmup warmup_type_;
   const DistinctFunctionPerRepetition distinct_function_per_repetition_;
   const enum EventQueue use_event_queue_;
-  // TODO(tobodner): Investigate if we still use enable_tracing_.
   const bool enable_tracing_;
 
   std::vector<FunctionConfig> function_configs_;

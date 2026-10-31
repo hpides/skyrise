@@ -1,2 +1,6 @@
+add_library(skyriseBenchmarkExecutable STATIC benchmark_executable.cpp benchmark_executable.hpp)
+target_include_directories(skyriseBenchmarkExecutable PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(skyriseBenchmarkExecutable PUBLIC skyriseBenchmark)
+
 add_subdirectory(micro_benchmark)
 add_subdirectory(system_benchmark)

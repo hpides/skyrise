@@ -14,7 +14,7 @@ namespace skyrise {
 using namespace skyrise::expression_functional;  // NOLINT(google-build-using-namespace)
 
 class ProjectionOperatorProxyTest : public ::testing::Test {
- public:
+ protected:
   void SetUp() override {
     a_ = PqpColumn_(ColumnId{0}, DataType::kLong, false, "a");
     b_ = PqpColumn_(ColumnId{1}, DataType::kLong, false, "b");
@@ -22,7 +22,6 @@ class ProjectionOperatorProxyTest : public ::testing::Test {
     expressions_ = ExpressionVector_(a_, b_, Add_(a_, b_));
   }
 
- protected:
   std::shared_ptr<PqpColumnExpression> a_, b_;
   std::vector<std::shared_ptr<AbstractExpression>> expressions_;
 };

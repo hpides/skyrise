@@ -2,39 +2,36 @@
 
 set -euo pipefail
 
-print_help() {
-    echo -e "Usage: $0 [-s] <binary name>\n"
-    echo -e " -s    Run strip on executable\n"
+usage() {
+    echo "Usage: $0 [-s] <binary path>"
+    echo "Create <binary name>.zip in the current directory; -s strips only the packaged copy."
 }
 
-RUN_STRIP=""
-
-if [ $# -ge 1 ] && [ "$1" = "-s" ]; then
-    RUN_STRIP=true
+run_strip=false
+if [[ ${1:-} == --help || ${1:-} == -h ]]; then
+    usage
+    exit 0
+fi
+if [[ ${1:-} == -s ]]; then
+    run_strip=true
     shift
 fi
-
-if [ $# -lt 1 ]; then
-    echo -e "Error: missing arguments\n"
-    print_help
+if [[ $# != 1 || ! -f $1 || ! -x $1 ]]; then
+    usage >&2
     exit 1
 fi
 
-PKG_BIN_PATH=$1
-PKG_BIN_FILENAME=$(basename "$PKG_BIN_PATH")
-PKG_DIR=tmp
-
-mkdir -p "$PKG_DIR"
-cp "$PKG_BIN_PATH" "$PKG_DIR/bootstrap"
-
-if [ -n "$RUN_STRIP" ]; then
-    strip --strip-all "$PKG_DIR/bootstrap"
+package_name=$(basename "$1").zip
+output_dir=$PWD
+package_dir=$(mktemp -d "$output_dir/.lambda-package.XXXXXX")
+trap 'rm -rf -- "$package_dir"' EXIT
+cp -- "$1" "$package_dir/bootstrap"
+if [[ $run_strip == true ]]; then
+    strip --strip-all "$package_dir/bootstrap"
 fi
-
-pushd "$PKG_DIR" > /dev/null
-zip "$PKG_BIN_FILENAME".zip bootstrap
-ORIGIN_DIR=$(dirs -l +1)
-mv "$PKG_BIN_FILENAME".zip "$ORIGIN_DIR"
-popd > /dev/null
-rm -r "$PKG_DIR"
-echo "Created cloud function package $ORIGIN_DIR/$PKG_BIN_FILENAME.zip"
+(
+    cd "$package_dir"
+    zip -q "$package_name" bootstrap
+)
+mv -f -- "$package_dir/$package_name" "$output_dir/$package_name"
+echo "Created cloud function package $output_dir/$package_name"

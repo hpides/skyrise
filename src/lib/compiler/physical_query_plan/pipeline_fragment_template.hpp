@@ -19,7 +19,7 @@ struct PipelineFragmentDefinition final {
   bool operator==(const PipelineFragmentDefinition& rhs) const;
 
   static PipelineFragmentDefinition FromJson(const Aws::Utils::Json::JsonView& json);
-  Aws::Utils::Json::JsonValue ToJson() const;
+  Aws::Utils::Json::JsonValue ToJson(bool include_parquet_metadata = true) const;
 
   std::unordered_map<std::string, std::vector<ObjectReference>> identity_to_objects;
   ObjectReference target_object;

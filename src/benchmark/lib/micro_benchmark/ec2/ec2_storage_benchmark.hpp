@@ -23,7 +23,6 @@ class Ec2StorageBenchmark : public AbstractBenchmark {
   Aws::Utils::Array<Aws::Utils::Json::JsonValue> Run(
       const std::shared_ptr<AbstractBenchmarkRunner>& benchmark_runner) override;
 
- protected:
   const Aws::String& Name() const override;
 
  private:
@@ -35,7 +34,7 @@ class Ec2StorageBenchmark : public AbstractBenchmark {
   Aws::Utils::Json::JsonValue WaitForRepetitionEnd(const size_t benchmark_id, const size_t repetition_id);
   static Aws::Utils::Json::JsonValue ExtractResponse(const std::string& string_response);
   Aws::Utils::Json::JsonValue GenerateResultOutput(const std::shared_ptr<Ec2BenchmarkResult>& repetition_result,
-                                                   const Ec2StorageBenchmarkParameters& parameters);
+                                                   const Ec2StorageBenchmarkParameters& parameters) const;
 
   std::shared_ptr<BaseClient> client_;
   std::vector<std::pair<std::shared_ptr<Ec2BenchmarkConfig>, Ec2StorageBenchmarkParameters>> benchmark_configs_;

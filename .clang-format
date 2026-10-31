@@ -1,6 +1,10 @@
 BasedOnStyle: Google
 ColumnLimit: 120
 DerivePointerAlignment: false
+InsertBraces: true
+InsertNewlineAtEOF: true
+RemoveSemicolon: true
+SeparateDefinitionBlocks: Leave
 IncludeCategories:
   - Regex:           '^<.*\.h(h|pp)?>'
     Priority:        2

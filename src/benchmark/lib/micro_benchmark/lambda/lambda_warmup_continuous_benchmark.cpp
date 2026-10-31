@@ -33,10 +33,10 @@ LambdaWarmupContinuousBenchmark::LambdaWarmupContinuousBenchmark(std::shared_ptr
     for (const auto concurrent_instance_count : concurrent_instance_counts) {
       for (const auto provisioning_factor : provisioning_factors) {
         for (const auto warmup_interval_min : warmup_intervals_min) {
-          std::vector<std::function<void()>> after_repetition_callbacks(repetition_count - 1, [warmup_interval_min]() {
+          std::vector<std::function<void()>> after_repetition_callbacks(repetition_count - 1, [warmup_interval_min] {
             std::this_thread::sleep_for(std::chrono::minutes(warmup_interval_min));
           });
-          after_repetition_callbacks.emplace_back([&]() {});
+          after_repetition_callbacks.emplace_back([&] {});
 
           const auto config = std::make_shared<LambdaBenchmarkConfig>(
               kFunctionName, "", Warmup::kYesOnInitialRepetition, DistinctFunctionPerRepetition::kNo, EventQueue::kNo,
@@ -44,14 +44,18 @@ LambdaWarmupContinuousBenchmark::LambdaWarmupContinuousBenchmark(std::shared_ptr
               static_cast<size_t>(concurrent_instance_count * provisioning_factor), repetition_count,
               after_repetition_callbacks);
           const LambdaWarmupBenchmarkParameters parameters{
-              .base_parameters = {.function_instance_size_mb = function_instance_size_mb,
-                                  .concurrent_instance_count = concurrent_instance_count,
-                                  .repetition_count = repetition_count,
-                                  .after_repetition_delay_min = 0},
+              .base_parameters =
+                  {
+                      .function_instance_size_mb = function_instance_size_mb,
+                      .concurrent_instance_count = concurrent_instance_count,
+                      .repetition_count = repetition_count,
+                      .after_repetition_delay_min = 0,
+                  },
               .warmup_strategy = "",
               .is_provisioned = false,
               .provisioning_factor = provisioning_factor,
-              .warmup_interval_min = warmup_interval_min};
+              .warmup_interval_min = warmup_interval_min,
+          };
           configs_.emplace_back(parameters, config);
         }
       }

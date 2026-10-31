@@ -97,7 +97,7 @@ class Table : private Noncopyable {
   std::vector<std::shared_ptr<Chunk>> chunks_;
 
   /**
-   * For tables with type_ == kReference, the row count will not vary. As such, there is no need to iterate over all
+   * For reference tables, the row count will not vary. As such, there is no need to iterate over all
    * chunks more than once.
    */
   mutable std::optional<uint64_t> cached_row_count_;

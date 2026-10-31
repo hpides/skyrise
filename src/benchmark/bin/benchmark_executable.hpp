@@ -30,6 +30,11 @@ class BenchmarkExecutable {
 
   void ExecuteBenchmark(const std::shared_ptr<skyrise::AbstractBenchmark>& benchmark);
 
+  // Format results independently of AWS execution.
+  static Aws::Utils::Json::JsonValue BuildOutput(
+      const std::string& benchmark_name, const cxxopts::ParseResult& parse_result,
+      const Aws::Utils::Array<Aws::Utils::Json::JsonValue>& benchmark_result);
+
  private:
   void InitializeClients();
   void DeinitializeClients();

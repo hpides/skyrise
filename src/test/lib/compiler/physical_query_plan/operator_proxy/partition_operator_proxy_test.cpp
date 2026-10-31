@@ -12,10 +12,9 @@
 namespace skyrise {
 
 class PartitionOperatorProxyTest : public ::testing::Test {
- public:
+ protected:
   void SetUp() override {}
 
- protected:
   const std::set<ColumnId> partition_column_ids_ = {ColumnId{0}, ColumnId{1}};
   static inline const size_t kPartitionCount = 10;
   const std::shared_ptr<AbstractPartitioningFunction> partitioning_function_ =
@@ -24,7 +23,7 @@ class PartitionOperatorProxyTest : public ::testing::Test {
 };
 
 TEST_F(PartitionOperatorProxyTest, BaseProperties) {
-  const auto partiton_proxy = PartitionOperatorProxy::Make(partitioning_function_);
+  const auto partiton_proxy = PartitionOperatorProxy::Make(partitioning_function_, false);
   EXPECT_EQ(partiton_proxy->Type(), OperatorType::kPartition);
   EXPECT_EQ(partiton_proxy->PartitionCount(), kPartitionCount);
   EXPECT_EQ(partiton_proxy->PartitionColumnIds(), partition_column_ids_);
@@ -32,13 +31,15 @@ TEST_F(PartitionOperatorProxyTest, BaseProperties) {
 }
 
 TEST_F(PartitionOperatorProxyTest, Description) {
-  const auto partition_proxy = PartitionOperatorProxy::Make(partitioning_function_);
-  EXPECT_EQ(partition_proxy->Description(DescriptionMode::kSingleLine), "[Partition] 10 partition(s) ColumnIds{0, 1}");
-  EXPECT_EQ(partition_proxy->Description(DescriptionMode::kMultiLine), "[Partition]\n10 partition(s)\nColumnIds{0, 1}");
+  const auto partition_proxy = PartitionOperatorProxy::Make(partitioning_function_, false);
+  EXPECT_EQ(partition_proxy->Description(DescriptionMode::kSingleLine),
+            "[Partition] 10 partition(s) SortWithinPartition 0 ColumnIds{0, 1}");
+  EXPECT_EQ(partition_proxy->Description(DescriptionMode::kMultiLine),
+            "[Partition]\n10 partition(s)\nSortWithinPartition 0\nColumnIds{0, 1}");
 }
 
 TEST_F(PartitionOperatorProxyTest, SerializeAndDeserialize) {
-  const auto proxy = PartitionOperatorProxy::Make(partitioning_function_);
+  const auto proxy = PartitionOperatorProxy::Make(partitioning_function_, false);
   // (1) Serialize
   const auto proxy_json = proxy->ToJson();
 
@@ -55,7 +56,7 @@ TEST_F(PartitionOperatorProxyTest, SerializeAndDeserialize) {
 TEST_F(PartitionOperatorProxyTest, DeepCopy) {
   // clang-format off
   const auto partition_proxy =
-  PartitionOperatorProxy::Make(partitioning_function_,
+  PartitionOperatorProxy::Make(partitioning_function_, false,
     ImportOperatorProxy::Make(kObjectReferences, std::vector<ColumnId>{ColumnId{0}}));
 
   // clang-format on
@@ -71,12 +72,24 @@ TEST_F(PartitionOperatorProxyTest, DeepCopy) {
 TEST_F(PartitionOperatorProxyTest, CreateOperatorInstance) {
   // clang-format off
   const auto partition_proxy =
-  PartitionOperatorProxy::Make(partitioning_function_,
+  PartitionOperatorProxy::Make(partitioning_function_, false,
     ImportOperatorProxy::Make(kObjectReferences, std::vector<ColumnId>{ColumnId{0}}));
 
   // clang-format on
   EXPECT_NE(partition_proxy->GetOrCreateOperatorInstance(), nullptr);
   EXPECT_EQ(partition_proxy->GetOrCreateOperatorInstance()->Type(), OperatorType::kPartition);
+}
+
+TEST_F(PartitionOperatorProxyTest, SortWithinPartitionGetterAndShallowHash) {
+  const auto proxy_with_sort = PartitionOperatorProxy::Make(partitioning_function_, true);
+  const auto proxy_without_sort = PartitionOperatorProxy::Make(partitioning_function_, false);
+
+  EXPECT_TRUE(proxy_with_sort->SortWithinPartition());
+  EXPECT_FALSE(proxy_without_sort->SortWithinPartition());
+
+  // Hash() delegates to ShallowHash() which incorporates sort_within_partition_,
+  // so the two hashes must differ.
+  EXPECT_NE(proxy_with_sort->Hash(), proxy_without_sort->Hash());
 }
 
 }  // namespace skyrise

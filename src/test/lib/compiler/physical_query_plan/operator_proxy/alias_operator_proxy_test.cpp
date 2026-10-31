@@ -11,10 +11,9 @@
 namespace skyrise {
 
 class AliasOperatorProxyTest : public ::testing::Test {
- public:
+ protected:
   void SetUp() override {}
 
- protected:
   const std::vector<std::string> aliases_ = {"category", "revenue"};
   const std::vector<ColumnId> column_ids_ = {ColumnId{0}, ColumnId{1}};
 };

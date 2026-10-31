@@ -84,7 +84,7 @@ void LambdaInvocationResult::Complete(Aws::Lambda::Model::InvokeOutcome* invocat
   success_ = invocation_outcome != nullptr && invocation_outcome->IsSuccess();
 
   if (success_) {
-    auto invoke_result = invocation_outcome->GetResultWithOwnership();
+    auto const invoke_result = invocation_outcome->GetResultWithOwnership();
     response_body_ = Aws::Utils::Json::JsonValue(StreamToString(&invoke_result.GetPayload()));
 
     if (!invoke_result.GetLogResult().empty()) {
@@ -122,8 +122,10 @@ long double LambdaInvocationResult::CalculateCost(const std::shared_ptr<const Co
                                                   const size_t function_instance_size_mb,
                                                   const bool is_provisioned_concurrency) const {
   const double billed_duration_ms = HasResultLog() ? GetResultLog()->GetBilledDurationMs() : 0.0;
+  // CalculateCostLambda is compute-only; add the single per-invocation request fee explicitly.
   const long double lambda_cost =
-      cost_calculator->CalculateCostLambda(billed_duration_ms, function_instance_size_mb, is_provisioned_concurrency);
+      cost_calculator->CalculateCostLambda(billed_duration_ms, function_instance_size_mb, is_provisioned_concurrency) +
+      cost_calculator->CalculateCostLambdaRequests(1);
 
   const auto response_body = GetResponseBody();
 

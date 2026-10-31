@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <string>
+#include <unordered_map>
 
 #include "operator_proxy/abstract_operator_proxy.hpp"
 #include "pipeline_fragment_template.hpp"
@@ -22,6 +23,8 @@ class PqpPipeline : public std::enable_shared_from_this<PqpPipeline>, public Non
 
   void AddFragmentDefinition(PipelineFragmentDefinition fragment_definition);
   const std::vector<PipelineFragmentDefinition>& FragmentDefinitions() const;
+  // Map planned output URIs to the immutable output references accepted from producers.
+  void SetInputObjectMetadata(const std::unordered_map<std::string, ObjectReference>& produced_objects);
 
   // Relationship Management
   void SetAsPredecessorOf(std::shared_ptr<PqpPipeline> successor_pipeline);

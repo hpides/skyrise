@@ -23,6 +23,7 @@ class Task:
         self.duration = 0
 
         self.execution_count = 0
+        self.error = None
 
     @staticmethod
     def _profile_path(output_dir, test_name):
@@ -34,7 +35,10 @@ class Task:
 
     def kill_execution(self):
         if self.execution is not None:
-            self.execution.terminate()
+            try:
+                self.execution.terminate()
+            except ProcessLookupError:
+                pass
 
     def run(self) -> bool:
         self.execution_count += 1
@@ -42,9 +46,13 @@ class Task:
         with open(self.profile_file, "w+") as prof:
             with open(self.log_file, "w+") as log:
                 environment = {**os.environ.copy(), **{'LLVM_PROFILE_FILE': prof.name}}
-                self.execution = subprocess.Popen(self.command, stdout=log, stderr=log, env=environment)
-                self.execution.wait()
-                self.exit_code = self.execution.returncode
+                try:
+                    self.execution = subprocess.Popen(self.command, stdout=log, stderr=log, env=environment)
+                    self.execution.wait()
+                    self.exit_code = self.execution.returncode
+                except OSError as error:
+                    log.write(f"Could not execute test: {error}\n")
+                    self.exit_code = 1
 
         return self.exit_code == 0
 
@@ -81,6 +89,9 @@ class TaskManager:
 
     def register_failed_task(self, task):
         with self.lock:
+            self.running.remove(task)
+            if self.failed_finally:
+                return
             if task.execution_count < self.retry_count:
                 self.open.append(task)
             else:
@@ -90,8 +101,13 @@ class TaskManager:
                     running_task.kill_execution()
 
                 sys.stderr.write(f"Failure during execution of test {task.name}:\n")
-                with open(task.log_file, "r") as log:
-                    sys.stderr.writelines(log.readlines())
+                if task.error:
+                    sys.stderr.write(f"{task.error}\n")
+                try:
+                    with open(task.log_file, "r") as log:
+                        sys.stderr.writelines(log.readlines())
+                except OSError as error:
+                    sys.stderr.write(f"Could not read test log: {error}\n")
 
                 sys.stdout.flush()
 
@@ -115,9 +131,14 @@ class Worker(threading.Thread):
             task = self.task_manager.next_task()
             if task is None:
                 break
-            begin = time.time()
-            test_result = task.run()
-            duration_ms = int(1000 * (time.time() - begin))
+            begin = time.monotonic()
+            try:
+                test_result = task.run()
+            except Exception as error:
+                # Exceptions in a worker thread must fail the runner, not merely print a traceback and exit 0.
+                task.error = f"Test runner error: {error}"
+                test_result = False
+            duration_ms = int(1000 * (time.monotonic() - begin))
 
             if test_result:
                 self.task_manager.register_passed_task(task, duration_ms)
@@ -127,7 +148,7 @@ class Worker(threading.Thread):
         self.running = False
 
 
-def execute_tests(tasks, worker_count, retry_count) -> (str, str):
+def execute_tests(tasks, worker_count, retry_count):
     taskmanager = TaskManager(tasks, retry_count)
 
     pool = [Worker(taskmanager, i) for i in range(worker_count)]
@@ -144,7 +165,7 @@ def execute_tests(tasks, worker_count, retry_count) -> (str, str):
     for worker in pool:
         worker.join()
 
-    if taskmanager.failed_finally:
+    if taskmanager.failed_finally or len(taskmanager.passed) != test_count:
         sys.exit("Test execution failed.")
 
     sys.stdout.write(f"Finished Test-Execution and cleared Worker-Pool.\n")
@@ -190,15 +211,11 @@ def find_tests(test_binary, gtest_filter, output_dir):
         list_command += ['--gtest_filter=' + gtest_filter]
 
     try:
-        test_list = subprocess.check_output(list_command, stderr=subprocess.STDOUT)
-    except subprocess.CalledProcessError as e:
-        sys.exit(f"{test_binary}: {str(e)}\n{e.output}")
+        test_list = subprocess.check_output(list_command, stderr=subprocess.STDOUT, text=True)
+    except (subprocess.CalledProcessError, OSError) as error:
+        sys.exit(f"Could not discover tests in {test_binary}: {error}")
 
-    try:
-        test_list = test_list.split('\n')
-    except TypeError:
-        # subprocess.check_output() returns bytes in python3
-        test_list = test_list.decode(sys.stdout.encoding).split('\n')
+    test_list = test_list.splitlines()
 
     test_group = ''
     for line in test_list:
@@ -216,11 +233,7 @@ def find_tests(test_binary, gtest_filter, output_dir):
         test_name = test_group + line
 
         # Skip disabled tests
-        if '.DISABLED_' in test_name:
-            continue
-
-        # Skip PRE_ tests which are used by Chromium.
-        if '.PRE_' in test_name:
+        if any(part.startswith('DISABLED_') for part in test_name.replace('/', '.').split('.')):
             continue
 
         test_command = command + [f'--gtest_filter={test_name}']
@@ -229,8 +242,11 @@ def find_tests(test_binary, gtest_filter, output_dir):
     return tasks
 
 
-def main(binary, output_directory, gtest_filter_mask, worker_count, retry_count):
+def main(binary, output_directory, gtest_filter_mask, worker_count, retry_count, require_coverage=False):
+    os.makedirs(output_directory, exist_ok=True)
     tests = find_tests(test_binary=binary, output_dir=output_directory, gtest_filter=gtest_filter_mask)
+    if not tests:
+        sys.exit("No enabled tests matched the filter.")
 
     logs, profs = execute_tests(tasks=tests, worker_count=worker_count, retry_count=retry_count)
 
@@ -238,22 +254,37 @@ def main(binary, output_directory, gtest_filter_mask, worker_count, retry_count)
     global_profile = os.path.join(output_directory, "skyriseTest.profdata")
 
     merge_logs(logs, global_log)
-    merge_profs(profs, global_profile)
+    populated_profs = [path for path in profs if os.path.getsize(path) > 0]
+    if require_coverage and len(populated_profs) != len(profs):
+        sys.exit(
+            "Coverage was requested, but one or more tests did not write a profile. Enable SKYRISE_ENABLE_LLVM_COV.")
+    if populated_profs:
+        merge_profs(populated_profs, global_profile)
 
 
 if __name__ == "__main__":
-    default_worker_count = multiprocessing.cpu_count() * 3
+    default_worker_count = min(multiprocessing.cpu_count(), 12)
 
     parser = argparse.ArgumentParser()
 
     parser.add_argument('--binary', dest='binary', type=str, required=True)
     parser.add_argument('--output_dir', dest='output_directory', type=str, required=True)
-    parser.add_argument('--retries', dest='retry_count', type=int, default=1, required=False)
+    parser.add_argument('--retries',
+                        dest='retry_count',
+                        type=int,
+                        default=1,
+                        help='Maximum attempts per test, including the first (default: 1)')
     parser.add_argument('--gtest_filter', dest='gtest_filter_mask', type=str, default="*", required=False)
     parser.add_argument('--workers', dest='worker_count', type=int, default=default_worker_count, required=False)
+    parser.add_argument('--require-coverage',
+                        action='store_true',
+                        help='Fail if any test does not write an LLVM profile')
 
     args = parser.parse_args()
 
-    main(args.binary, args.output_directory, args.gtest_filter_mask, args.worker_count, args.retry_count)
+    if args.worker_count < 1 or args.retry_count < 1:
+        parser.error('--workers and --retries must be positive integers')
+    main(args.binary, args.output_directory, args.gtest_filter_mask, args.worker_count, args.retry_count,
+         args.require_coverage)
 
     sys.exit(0)

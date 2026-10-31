@@ -64,7 +64,7 @@ LambdaNetworkBenchmark::LambdaNetworkBenchmark(
 
   for (size_t i = 0; i < repetition_count; ++i) {
     after_repetition_callbacks.emplace_back(
-        [&]() { std::this_thread::sleep_for(std::chrono::seconds(kLambdaNetworkTokenBucketRefillSeconds)); });
+        [&] { std::this_thread::sleep_for(std::chrono::seconds(kLambdaNetworkTokenBucketRefillSeconds)); });
   }
 
   for (const auto& function_instance_size_mb : function_instance_sizes_mb) {
@@ -73,10 +73,13 @@ LambdaNetworkBenchmark::LambdaNetworkBenchmark(
           kFunctionName, "", Warmup::kNo, distinct_function_per_repetition, EventQueue::kNo, false,
           function_instance_size_mb, "", concurrent_instance_count, repetition_count, after_repetition_callbacks,
           enable_vpc_);
-      configs_.emplace_back(LambdaBenchmarkParameters{.function_instance_size_mb = function_instance_size_mb,
-                                                      .concurrent_instance_count = concurrent_instance_count,
-                                                      .repetition_count = repetition_count},
-                            benchmark_config);
+      configs_.emplace_back(
+          LambdaBenchmarkParameters{
+              .function_instance_size_mb = function_instance_size_mb,
+              .concurrent_instance_count = concurrent_instance_count,
+              .repetition_count = repetition_count,
+          },
+          benchmark_config);
     }
   }
 }
@@ -159,9 +162,9 @@ Aws::Utils::Json::JsonValue LambdaNetworkBenchmark::GenerateResultOutput(
 
       // TODO(tobodner): The total duration should be calculated and set consolidated for all benchmarks.
       .WithDoubleMetric("total_duration_ms", ec2_compute_duration_ms.count() + benchmark_result->GetDurationMs())
-      .WithDoubleMetric("total_costs_usd", benchmark_output.GetLambdaRuntimeCosts() + ec2_cost)
+      .WithDoubleMetric("total_costs_usd", benchmark_output.GetLambdaRuntimeCosts() + static_cast<double>(ec2_cost))
       .WithDoubleMetric("ec2_runtime_duration_ms", ec2_compute_duration_ms.count())
-      .WithDoubleMetric("ec2_cost_usd", ec2_cost)
+      .WithDoubleMetric("ec2_cost_usd", static_cast<double>(ec2_cost))
       .WithDoubleMetric("throughput_upload_mbps_minimum", intervals_upload_aggregate.GetMinimum())
       .WithDoubleMetric("throughput_upload_mbps_maximum", intervals_upload_aggregate.GetMaximum())
       .WithDoubleMetric("throughput_upload_mbps_average", intervals_upload_aggregate.GetAverage())
@@ -297,7 +300,7 @@ void LambdaNetworkBenchmark::Setup(const Aws::EC2::Model::InstanceType ec2_insta
 
   for (size_t i = 0; i < ec2_cluster_size; ++i) {
     ec2_startup_futures.emplace_back(std::async([concurrent_instance_count, ec2_cluster_size, i, repetition_count,
-                                                 ec2_instance_type, this]() {
+                                                 ec2_instance_type, this] {
       size_t iperf_server_process_count =
           std::min(static_cast<size_t>(kMaximumFunctionsPerInstance), concurrent_instance_count);
       if (ec2_cluster_size > 1 && i == ec2_cluster_size - 1) {
@@ -322,9 +325,11 @@ void LambdaNetworkBenchmark::Setup(const Aws::EC2::Model::InstanceType ec2_insta
               .WithKeyName("skyrise-ci")
               .WithInstanceType(ec2_instance_type)
               .WithImageId(kAmazonLinux2023ImageIdArm)
-              .WithTagSpecifications({Aws::EC2::Model::TagSpecification()
-                                          .WithResourceType(Aws::EC2::Model::ResourceType::instance)
-                                          .WithTags({Aws::EC2::Model::Tag().WithKey("Name").WithValue(hostname)})})
+              .WithTagSpecifications({
+                  Aws::EC2::Model::TagSpecification()
+                      .WithResourceType(Aws::EC2::Model::ResourceType::instance)
+                      .WithTags({Aws::EC2::Model::Tag().WithKey("Name").WithValue(hostname)}),
+              })
               .WithMinCount(1)
               .WithMaxCount(1)
               .WithUserData(encoded_user_data)
@@ -373,7 +378,7 @@ void LambdaNetworkBenchmark::Setup(const Aws::EC2::Model::InstanceType ec2_insta
       for (const auto& reservation : describe_instances.GetResult().GetReservations()) {
         for (const auto& instance : reservation.GetInstances()) {
           if (instance.GetPrivateIpAddress() == private_address) {
-            std::lock_guard<std::mutex> lock_guard(mutex_);
+            const std::scoped_lock<std::mutex> lock_guard(mutex_);
             ec2_instance_map_.insert({instance.GetPublicIpAddress(),
                                       {{ec2_instance_id, iperf_server_process_count}, instance.GetPrivateIpAddress()}});
           }
@@ -398,7 +403,7 @@ void LambdaNetworkBenchmark::Teardown() {
   for (const auto& [public_ip, id_and_iperf_server_count] : ec2_instance_map_) {
     const std::string instance_id = id_and_iperf_server_count.first.first;
     const Aws::String ec2_public_ip = public_ip;
-    ec2_termination_futures.emplace_back(std::async([this, instance_id, ec2_public_ip, &runtimes]() {
+    ec2_termination_futures.emplace_back(std::async([this, instance_id, ec2_public_ip, &runtimes] {
       Aws::EC2::Model::DescribeInstancesRequest request;
       request.WithInstanceIds({instance_id});
       const auto launch_time = ec2_client_->DescribeInstances(request)
@@ -409,7 +414,7 @@ void LambdaNetworkBenchmark::Teardown() {
                                    .at(0)
                                    .GetLaunchTime();
 
-      std::lock_guard<std::mutex> lock_guard(mutex_);
+      const std::scoped_lock<std::mutex> lock_guard(mutex_);
       runtimes.push_back(Aws::Utils::DateTime::Diff(Aws::Utils::DateTime::Now(), launch_time));
 
       const auto terminate_instances_outcome = ec2_client_->TerminateInstances(
@@ -439,10 +444,10 @@ std::string LambdaNetworkBenchmark::GenerateUserDataScript(const size_t start_po
                                                            const size_t repetition_count) {
   const std::string default_start_port = std::to_string(start_port);
   const std::string default_end_port = std::to_string(start_port + 1);
-  Aws::String user_data_script = "#!/bin/bash\ndnf install -y iperf3 && for i in {" + default_start_port + ".." +
-                                 default_end_port +
-                                 "}; do iperf3 --server -p $i & done && echo \"shutdown -h\" | at now + " +
-                                 std::to_string(kEc2TerminationGuardMinutes * repetition_count) + " minutes";
+  const Aws::String user_data_script = "#!/bin/bash\ndnf install -y iperf3 && for i in {" + default_start_port + ".." +
+                                       default_end_port +
+                                       "}; do iperf3 --server -p $i & done && echo \"shutdown -h\" | at now + " +
+                                       std::to_string(kEc2TerminationGuardMinutes * repetition_count) + " minutes";
   return std::regex_replace(user_data_script, std::regex(default_end_port),
                             std::to_string(start_port + server_count - 1));
 }

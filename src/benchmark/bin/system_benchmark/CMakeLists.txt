@@ -1,13 +1,14 @@
 add_executable(
     systemBenchmark
 
-    ../benchmark_executable.cpp
-    ../benchmark_executable.hpp
     benchmark_system.cpp
 )
 
 target_link_libraries(
     systemBenchmark
 
-    skyriseBenchmark
+    skyriseBenchmarkExecutable
 )
+
+add_custom_target(system-benchmark DEPENDS systemBenchmark
+    aws-lambda-package-skyriseCoordinatorFunction aws-lambda-package-skyriseWorkerFunction)

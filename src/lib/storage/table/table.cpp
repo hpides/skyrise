@@ -101,7 +101,7 @@ ColumnId Table::ColumnIdByName(const std::string& column_name) const {
 }
 
 size_t Table::RowCount() const {
-  // TODO(tobodner): if with SKYRISE_DEBUG?
+  // In release builds, SKYRISE_DEBUG is 0 and the compiler eliminates this branch, returning the cached value directly.
   if (cached_row_count_ && !SKYRISE_DEBUG) {
     return *cached_row_count_;
   }
@@ -148,7 +148,7 @@ void Table::AppendChunk(const Segments& segments) {
   AssertInput(static_cast<ColumnCount>(segments.size()) == GetColumnCount(),
               "Input does not have the same number of columns.");
 
-  const std::lock_guard<std::mutex> lock(chunks_mutex_);
+  const std::scoped_lock<std::mutex> lock(chunks_mutex_);
   chunks_.push_back(std::make_shared<Chunk>(segments));
 }
 

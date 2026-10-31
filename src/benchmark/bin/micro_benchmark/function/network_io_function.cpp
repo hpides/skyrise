@@ -94,7 +94,8 @@ void NetworkIoFunction::CreateAndRunIperfTest(
 }
 
 aws::lambda_runtime::invocation_response NetworkIoFunction::OnHandleRequest(
-    const Aws::Utils::Json::JsonView& request) const {
+    const Aws::Utils::Json::JsonView& request,
+    std::optional<std::shared_ptr<RequestTracker>> /*request_tracker*/) const {
   const std::string invocation_start_timestamp = GetFormattedTimestamp("%Y%m%dT%H%M%S");
   const FunctionHostInformationCollectorConfiguration config;
   FunctionHostInformationCollector collector{config};
@@ -105,7 +106,7 @@ aws::lambda_runtime::invocation_response NetworkIoFunction::OnHandleRequest(
   std::cout << "ip=" << ip << " port=" << port << "\n";
   const int64_t duration_s = request.GetInt64("duration_s");
   const double report_interval_ms = request.GetDouble("report_interval_ms");
-  size_t target_throughput_mbps = request.GetInt64("target_throughput_mbps");
+  const size_t target_throughput_mbps = request.GetInt64("target_throughput_mbps");
   const bool enable_download = request.GetBool("enable_download");
   const bool enable_upload = request.GetBool("enable_upload");
   const int concurrent_instance_count = request.GetInteger("concurrent_instance_count");

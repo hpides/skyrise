@@ -10,14 +10,13 @@
 namespace skyrise {
 
 class SortOperatorProxyTest : public ::testing::Test {
- public:
+ protected:
   void SetUp() override {
     const SortColumnDefinition sort_definition1(ColumnId{0}, SortMode::kAscending);
     const SortColumnDefinition sort_definition2(ColumnId{1}, SortMode::kDescending);
     sort_definitions_ = {sort_definition1, sort_definition2};
   }
 
- protected:
   std::vector<SortColumnDefinition> sort_definitions_;
 };
 

@@ -137,7 +137,7 @@ long double Ec2BenchmarkResult::CalculateWarmstartCost(const std::shared_ptr<Cos
     for (const auto& repetition : repetitions_) {
       repetition_warmstart_costs_.push_back(0);
       for (const auto& transition_duration : repetition.invocation_results) {
-        double& repetition_cost = repetition_warmstart_costs_.back();
+        long double& repetition_cost = repetition_warmstart_costs_.back();
         if (!transition_duration.second.instance_transitions.warmstart_duration_ms.has_value()) {
           repetition_cost += 0;
           continue;
@@ -149,7 +149,7 @@ long double Ec2BenchmarkResult::CalculateWarmstartCost(const std::shared_ptr<Cos
     }
   }
 
-  return std::accumulate(repetition_warmstart_costs_.begin(), repetition_warmstart_costs_.end(), 0.0);
+  return std::accumulate(repetition_warmstart_costs_.begin(), repetition_warmstart_costs_.end(), 0.0L);
 }
 
 long double Ec2BenchmarkResult::CalculateColdstartCost(const std::shared_ptr<CostCalculator>& cost_calculator) {
@@ -158,7 +158,7 @@ long double Ec2BenchmarkResult::CalculateColdstartCost(const std::shared_ptr<Cos
     for (const auto& repetition : repetitions_) {
       repetition_coldstart_costs_.push_back(0);
       for (const auto& transition_duration : repetition.invocation_results) {
-        double& repetition_cost = repetition_coldstart_costs_.back();
+        long double& repetition_cost = repetition_coldstart_costs_.back();
         repetition_cost += cost_calculator->CalculateCostEc2(
             transition_duration.second.instance_transitions.running_state.coldstart_running_state_duration_ms,
             instance_type_);
@@ -166,7 +166,7 @@ long double Ec2BenchmarkResult::CalculateColdstartCost(const std::shared_ptr<Cos
     }
   }
 
-  return std::accumulate(repetition_coldstart_costs_.begin(), repetition_coldstart_costs_.end(), 0.0);
+  return std::accumulate(repetition_coldstart_costs_.begin(), repetition_coldstart_costs_.end(), 0.0L);
 }
 
 long double Ec2BenchmarkResult::GetRepetitionWarmstartCost(const size_t repetition_index) const {
@@ -182,7 +182,7 @@ long double Ec2BenchmarkResult::GetRepetitionColdstartCost(const size_t repetiti
 void Ec2BenchmarkResult::RegisterInstanceBillingStarts(const size_t repetition, const Aws::String& instance_id,
                                                        const std::chrono::steady_clock::time_point timestamp,
                                                        const bool is_warmstart) {
-  Ec2InstanceRunningState& running_state =
+  const Ec2InstanceRunningState& running_state =
       repetitions_[repetition].invocation_results[instance_id].instance_transitions.running_state;
   if (is_warmstart && !running_state.warmstart_running_timestamp.has_value()) {
     repetitions_[repetition]

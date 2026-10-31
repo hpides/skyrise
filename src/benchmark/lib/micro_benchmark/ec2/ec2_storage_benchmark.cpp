@@ -30,7 +30,7 @@ namespace {
 
 const Aws::String kName = "ec2StorageBenchmark";
 const std::string kFunctionName = "skyriseStorageIoFunction";
-const std::string kContainer = kSkyriseBenchmarkContainer;
+const std::string kBucket = kSkyriseBenchmarkBucket;
 const std::string kPrefix = GetUniqueName(kName);
 const std::string kObjectPrefix = kPrefix + "/data";
 const std::string kExpectedInvocationResponseTemplate = "{\"request_latencies_ms\"";
@@ -57,12 +57,12 @@ Ec2StorageBenchmark::Ec2StorageBenchmark(const std::vector<Ec2InstanceType>& ins
     after_repetition_callbacks.reserve(repetition_count + 1);
 
     for (size_t i = 0; i < repetition_count; ++i) {
-      after_repetition_callbacks.emplace_back([after_repetition_delay_min]() {
+      after_repetition_callbacks.emplace_back([after_repetition_delay_min] {
         std::this_thread::sleep_for(std::chrono::minutes(after_repetition_delay_min));
       });
     }
 
-    after_repetition_callbacks.emplace_back([]() {});
+    after_repetition_callbacks.emplace_back([] {});
 
     for (const auto instance_type : instance_types) {
       for (const auto concurrent_instance_count : concurrent_instance_counts) {
@@ -93,16 +93,24 @@ Ec2StorageBenchmark::Ec2StorageBenchmark(const std::vector<Ec2InstanceType>& ins
               std::make_shared<Ec2BenchmarkConfig>(instance_type, concurrent_instance_count, repetition_count,
                                                    Ec2WarmupType::kNone, user_data, after_repetition_callbacks,
                                                    benchmark, enable_vpc),
-              Ec2StorageBenchmarkParameters{.base_parameters = {.instance_type = instance_type,
-                                                                .concurrent_instance_count = concurrent_instance_count,
-                                                                .repetition_count = repetition_count},
-                                            .storage_parameters = {.object_size_kb = object_size_kb,
-                                                                   .object_count = object_count,
-                                                                   .operation_type = StorageOperation::kWrite,
-                                                                   .system_type = storage_type,
-                                                                   .is_s3_express = enable_s3_eoz},
-                                            .sqs_queue_urls = sqs_queue_urls,
-                                            .repetition_prefixes = repetition_prefixes});
+              Ec2StorageBenchmarkParameters{
+                  .base_parameters =
+                      {
+                          .instance_type = instance_type,
+                          .concurrent_instance_count = concurrent_instance_count,
+                          .repetition_count = repetition_count,
+                      },
+                  .storage_parameters =
+                      {
+                          .object_size_kb = object_size_kb,
+                          .object_count = object_count,
+                          .operation_type = StorageOperation::kWrite,
+                          .system_type = storage_type,
+                          .is_s3_express = enable_s3_eoz,
+                      },
+                  .sqs_queue_urls = sqs_queue_urls,
+                  .repetition_prefixes = repetition_prefixes,
+              });
         }
       }
     }
@@ -149,11 +157,11 @@ void Ec2StorageBenchmark::Teardown() {
 
 void Ec2StorageBenchmark::UploadLocalFile(const std::string& local_path, const std::string& object_id) {
   std::stringbuf string_buffer(ReadFileToString(local_path));
-  auto stream = std::make_shared<Aws::IOStream>(&string_buffer);
+  auto const stream = std::make_shared<Aws::IOStream>(&string_buffer);
   stream->seekg(0, std::ios::end);
   const size_t length = stream->tellg();
   stream->seekg(0, std::ios::beg);
-  UploadObjectToS3(client_->GetS3Client(), kPrefix + "/" + object_id, stream, length, kContainer);
+  UploadObjectToS3(client_->GetS3Client(), kPrefix + "/" + object_id, stream, length, kBucket);
 }
 
 std::string Ec2StorageBenchmark::SetupSqsQueue() const {
@@ -182,7 +190,7 @@ std::string Ec2StorageBenchmark::GenerateUserData(const size_t benchmark_id, con
   const std::string storage_type_name =
       std::string(magic_enum::enum_name(benchmark_configs_[benchmark_id].second.storage_parameters.system_type));
 
-  std::string filesystem_id = "fs-06694019da98086e1";
+  const std::string filesystem_id = "fs-06694019da98086e1";
   /*const size_t partition_id = invocation_id % 4;
   switch (partition_id) {
     case 0:
@@ -205,7 +213,7 @@ std::string Ec2StorageBenchmark::GenerateUserData(const size_t benchmark_id, con
           .WithString("storage_type", storage_type_name)
           .WithString("container_name", benchmark_configs_[benchmark_id].second.storage_parameters.is_s3_express
                                             ? kS3ExpressBucket
-                                            : kContainer)
+                                            : kBucket)
           .WithString("object_prefix", object_prefix)
           .WithString("sqs_queue_url", sqs_queue_url)
           .WithInteger("repetition", repetition_id)
@@ -239,7 +247,7 @@ std::string Ec2StorageBenchmark::GenerateUserData(const size_t benchmark_id, con
   user_data += "echo 'AWS_SECRET_ACCESS_KEY=" + key + "' >> /etc/environment && ";
   // TODO(tobodner): Remove this environment variable, once the ASAN alloc-dealloc-mismatch errors are fixed.
   user_data += "echo 'ASAN_OPTIONS=alloc_dealloc_mismatch=0' >> /etc/environment && ";
-  user_data += "aws s3 cp s3://" + kContainer + "/" + kPrefix + "/bin " + home_prefix + " --recursive && ";
+  user_data += "aws s3 cp s3://" + kBucket + "/" + kPrefix + "/bin " + home_prefix + " --recursive && ";
   user_data += "cd " + home_prefix + " && ";
   user_data += "chmod +x skyriseStorageIoFunction local_execute_function.sh response_generator.sh && ";
   user_data += "source /etc/environment && ";
@@ -252,19 +260,19 @@ std::string Ec2StorageBenchmark::GenerateUserData(const size_t benchmark_id, con
       filesystem_id + ".efs.us-east-1.amazonaws.com:/   /mnt/efs && ";
   user_data +=
       "sudo ./local_execute_function.sh skyriseStorageIoFunction '" + write_payload + "' 2>&1 >> function_log.txt && ";
-  user_data += "aws s3 cp function_out.txt s3://" + kContainer + "/" + response_prefix +
+  user_data += "aws s3 cp function_out.txt s3://" + kBucket + "/" + response_prefix +
                "-writes.txt && mv function_out.txt writes.txt && ";
   user_data += "sleep 3 && ";
   user_data +=
       "sudo ./local_execute_function.sh skyriseStorageIoFunction '" + read_payload + "' 2>&1 >> function_log.txt && ";
-  user_data += "aws s3 cp function_out.txt s3://" + kContainer + "/" + response_prefix +
+  user_data += "aws s3 cp function_out.txt s3://" + kBucket + "/" + response_prefix +
                "-reads.txt && mv function_out.txt reads.txt";
   return user_data;
 }
 
 Aws::Utils::Json::JsonValue Ec2StorageBenchmark::WaitForRepetitionEnd(const size_t benchmark_id,
                                                                       const size_t repetition_id) {
-  Aws::Utils::Json::JsonValue json_result;
+  const Aws::Utils::Json::JsonValue json_result;
   Aws::Utils::Array<Aws::Utils::Json::JsonValue> invocation_results(
       benchmark_configs_[benchmark_id].first->GetConcurrentInstanceCount());
 
@@ -272,7 +280,7 @@ Aws::Utils::Json::JsonValue Ec2StorageBenchmark::WaitForRepetitionEnd(const size
   while (!are_responses_present) {
     const std::string response_prefix = kPrefix + "/data/repetition-" + std::to_string(repetition_id) + "/responses";
     const auto list_objects_outcome = client_->GetS3Client()->ListObjects(
-        Aws::S3::Model::ListObjectsRequest().WithBucket(kContainer).WithPrefix(response_prefix));
+        Aws::S3::Model::ListObjectsRequest().WithBucket(kBucket).WithPrefix(response_prefix));
     Assert(list_objects_outcome.IsSuccess(), list_objects_outcome.GetError().GetMessage());
 
     const auto& list_objects_result = list_objects_outcome.GetResult();
@@ -286,26 +294,26 @@ Aws::Utils::Json::JsonValue Ec2StorageBenchmark::WaitForRepetitionEnd(const size
     are_responses_present = true;
   }
 
-  auto storage = S3Storage(client_->GetS3Client(), kContainer);
+  auto storage = S3Storage(client_->GetS3Client(), kBucket);
   for (size_t i = 0; i < benchmark_configs_[benchmark_id].first->GetConcurrentInstanceCount(); ++i) {
     ByteBuffer write_result;
     auto reader_write_result = storage.OpenForReading(
         benchmark_configs_[benchmark_id].second.repetition_prefixes[repetition_id][i] + "-writes.txt");
-    StorageError write_error = reader_write_result->Read(0, ObjectReader::kLastByteInFile, &write_result);
+    const StorageError write_error = reader_write_result->Read(0, ObjectReader::kLastByteInFile, &write_result);
     Assert(!write_error.IsError(), "Error while reading response for writes.");
     reader_write_result->Close();
-    std::string write_result_string(write_result.CharData(), write_result.Size());
+    const std::string write_result_string(write_result.CharData(), write_result.Size());
 
     ByteBuffer read_result;
     auto reader_read_result = storage.OpenForReading(
         benchmark_configs_[benchmark_id].second.repetition_prefixes[repetition_id][i] + "-reads.txt");
-    StorageError read_error = reader_read_result->Read(0, ObjectReader::kLastByteInFile, &read_result);
+    const StorageError read_error = reader_read_result->Read(0, ObjectReader::kLastByteInFile, &read_result);
     Assert(!read_error.IsError(), "Error while reading response for reads.");
     reader_read_result->Close();
-    std::string read_result_string(read_result.CharData(), read_result.Size());
+    const std::string read_result_string(read_result.CharData(), read_result.Size());
 
-    auto write_json = ExtractResponse(write_result_string);
-    auto read_json = ExtractResponse(read_result_string);
+    auto const write_json = ExtractResponse(write_result_string);
+    auto const read_json = ExtractResponse(read_result_string);
     invocation_results[i] =
         Aws::Utils::Json::JsonValue()
             .WithObject("write_result", write_json)
@@ -339,8 +347,8 @@ Aws::Utils::Json::JsonValue Ec2StorageBenchmark::ExtractResponse(const std::stri
   return json;
 }
 
-Aws::Utils::Json::JsonValue Ec2StorageBenchmark::GenerateResultOutput(const std::shared_ptr<Ec2BenchmarkResult>& result,
-                                                                      const Ec2StorageBenchmarkParameters& parameters) {
+Aws::Utils::Json::JsonValue Ec2StorageBenchmark::GenerateResultOutput(
+    const std::shared_ptr<Ec2BenchmarkResult>& result, const Ec2StorageBenchmarkParameters& parameters) const {
   std::vector<double> write_request_latencies_ms;
   std::vector<double> read_request_latencies_ms;
   const auto& repetition_results = result->GetRepetitionResults();
@@ -401,7 +409,7 @@ Aws::Utils::Json::JsonValue Ec2StorageBenchmark::GenerateResultOutput(const std:
       .WithInt64Argument("object_count", object_count_)
       .WithStringArgument("storage_system",
                           std::string(magic_enum::enum_name(parameters.storage_parameters.system_type)))
-      .WithStringArgument("container_name", parameters.storage_parameters.is_s3_express ? kS3ExpressBucket : kContainer)
+      .WithStringArgument("container_name", parameters.storage_parameters.is_s3_express ? kS3ExpressBucket : kBucket)
       // Benchmark metrics.
       .WithDoubleMetric("write_request_latency_minimum_ms", write_request_latency_aggregates.GetMinimum())
       .WithDoubleMetric("write_request_latency_maximum_ms", write_request_latency_aggregates.GetMaximum())
@@ -593,59 +601,59 @@ Aws::Utils::Json::JsonValue Ec2StorageBenchmark::GenerateResultOutput(const std:
         const BenchmarkResultAggregate write_request_latencies_ms_aggregates(write_request_latencies_ms, 2);
         const BenchmarkResultAggregate read_request_latencies_ms_aggregates(read_request_latencies_ms, 2);
 
-        auto metrics = Aws::Utils::Json::JsonValue()
-                           .WithDouble("repetition_write_request_latency_minimum_ms",
-                                       write_request_latencies_ms_aggregates.GetMinimum())
-                           .WithDouble("repetition_write_request_latency_maximum_ms",
-                                       write_request_latencies_ms_aggregates.GetMaximum())
-                           .WithDouble("repetition_write_request_latency_average_ms",
-                                       write_request_latencies_ms_aggregates.GetAverage())
-                           .WithDouble("repetition_write_request_latency_median_ms",
-                                       write_request_latencies_ms_aggregates.GetMedian())
-                           .WithDouble("repetition_write_request_latency_percentile_5_ms",
-                                       write_request_latencies_ms_aggregates.GetPercentile(5))
-                           .WithDouble("repetition_write_request_latency_percentile_25_ms",
-                                       write_request_latencies_ms_aggregates.GetPercentile(25))
-                           .WithDouble("repetition_write_request_latency_percentile_75_ms",
-                                       write_request_latencies_ms_aggregates.GetPercentile(75))
-                           .WithDouble("repetition_write_request_latency_percentile_90_ms",
-                                       write_request_latencies_ms_aggregates.GetPercentile(90))
-                           .WithDouble("repetition_write_request_latency_percentile_95_ms",
-                                       write_request_latencies_ms_aggregates.GetPercentile(95))
-                           .WithDouble("repetition_write_request_latency_percentile_99_ms",
-                                       write_request_latencies_ms_aggregates.GetPercentile(99))
-                           .WithDouble("repetition_write_request_latency_percentile_99.9_ms",
-                                       write_request_latencies_ms_aggregates.GetPercentile(99.9))
-                           .WithDouble("repetition_write_request_latency_percentile_99.99_ms",
-                                       write_request_latencies_ms_aggregates.GetPercentile(99.99))
-                           .WithDouble("repetition_write_request_latency_std_dev_ms",
-                                       write_request_latencies_ms_aggregates.GetStandardDeviation())
-                           .WithDouble("repetition_read_request_latency_minimum_ms",
-                                       read_request_latencies_ms_aggregates.GetMinimum())
-                           .WithDouble("repetition_read_request_latency_maximum_ms",
-                                       read_request_latencies_ms_aggregates.GetMaximum())
-                           .WithDouble("repetition_read_request_latency_average_ms",
-                                       read_request_latencies_ms_aggregates.GetAverage())
-                           .WithDouble("repetition_read_request_latency_median_ms",
-                                       read_request_latencies_ms_aggregates.GetMedian())
-                           .WithDouble("repetition_read_request_latency_percentile_5_ms",
-                                       read_request_latencies_ms_aggregates.GetPercentile(5))
-                           .WithDouble("repetition_read_request_latency_percentile_25_ms",
-                                       read_request_latencies_ms_aggregates.GetPercentile(25))
-                           .WithDouble("repetition_read_request_latency_percentile_75_ms",
-                                       read_request_latencies_ms_aggregates.GetPercentile(75))
-                           .WithDouble("repetition_read_request_latency_percentile_90_ms",
-                                       read_request_latencies_ms_aggregates.GetPercentile(90))
-                           .WithDouble("repetition_read_request_latency_percentile_95_ms",
-                                       read_request_latencies_ms_aggregates.GetPercentile(95))
-                           .WithDouble("repetition_read_request_latency_percentile_99_ms",
-                                       read_request_latencies_ms_aggregates.GetPercentile(99))
-                           .WithDouble("repetition_read_request_latency_percentile_99.9_ms",
-                                       read_request_latencies_ms_aggregates.GetPercentile(99.9))
-                           .WithDouble("repetition_read_request_latency_percentile_99.99_ms",
-                                       read_request_latencies_ms_aggregates.GetPercentile(99.99))
-                           .WithDouble("repetition_read_request_latency_std_dev_ms",
-                                       read_request_latencies_ms_aggregates.GetStandardDeviation());
+        auto const metrics = Aws::Utils::Json::JsonValue()
+                                 .WithDouble("repetition_write_request_latency_minimum_ms",
+                                             write_request_latencies_ms_aggregates.GetMinimum())
+                                 .WithDouble("repetition_write_request_latency_maximum_ms",
+                                             write_request_latencies_ms_aggregates.GetMaximum())
+                                 .WithDouble("repetition_write_request_latency_average_ms",
+                                             write_request_latencies_ms_aggregates.GetAverage())
+                                 .WithDouble("repetition_write_request_latency_median_ms",
+                                             write_request_latencies_ms_aggregates.GetMedian())
+                                 .WithDouble("repetition_write_request_latency_percentile_5_ms",
+                                             write_request_latencies_ms_aggregates.GetPercentile(5))
+                                 .WithDouble("repetition_write_request_latency_percentile_25_ms",
+                                             write_request_latencies_ms_aggregates.GetPercentile(25))
+                                 .WithDouble("repetition_write_request_latency_percentile_75_ms",
+                                             write_request_latencies_ms_aggregates.GetPercentile(75))
+                                 .WithDouble("repetition_write_request_latency_percentile_90_ms",
+                                             write_request_latencies_ms_aggregates.GetPercentile(90))
+                                 .WithDouble("repetition_write_request_latency_percentile_95_ms",
+                                             write_request_latencies_ms_aggregates.GetPercentile(95))
+                                 .WithDouble("repetition_write_request_latency_percentile_99_ms",
+                                             write_request_latencies_ms_aggregates.GetPercentile(99))
+                                 .WithDouble("repetition_write_request_latency_percentile_99.9_ms",
+                                             write_request_latencies_ms_aggregates.GetPercentile(99.9))
+                                 .WithDouble("repetition_write_request_latency_percentile_99.99_ms",
+                                             write_request_latencies_ms_aggregates.GetPercentile(99.99))
+                                 .WithDouble("repetition_write_request_latency_std_dev_ms",
+                                             write_request_latencies_ms_aggregates.GetStandardDeviation())
+                                 .WithDouble("repetition_read_request_latency_minimum_ms",
+                                             read_request_latencies_ms_aggregates.GetMinimum())
+                                 .WithDouble("repetition_read_request_latency_maximum_ms",
+                                             read_request_latencies_ms_aggregates.GetMaximum())
+                                 .WithDouble("repetition_read_request_latency_average_ms",
+                                             read_request_latencies_ms_aggregates.GetAverage())
+                                 .WithDouble("repetition_read_request_latency_median_ms",
+                                             read_request_latencies_ms_aggregates.GetMedian())
+                                 .WithDouble("repetition_read_request_latency_percentile_5_ms",
+                                             read_request_latencies_ms_aggregates.GetPercentile(5))
+                                 .WithDouble("repetition_read_request_latency_percentile_25_ms",
+                                             read_request_latencies_ms_aggregates.GetPercentile(25))
+                                 .WithDouble("repetition_read_request_latency_percentile_75_ms",
+                                             read_request_latencies_ms_aggregates.GetPercentile(75))
+                                 .WithDouble("repetition_read_request_latency_percentile_90_ms",
+                                             read_request_latencies_ms_aggregates.GetPercentile(90))
+                                 .WithDouble("repetition_read_request_latency_percentile_95_ms",
+                                             read_request_latencies_ms_aggregates.GetPercentile(95))
+                                 .WithDouble("repetition_read_request_latency_percentile_99_ms",
+                                             read_request_latencies_ms_aggregates.GetPercentile(99))
+                                 .WithDouble("repetition_read_request_latency_percentile_99.9_ms",
+                                             read_request_latencies_ms_aggregates.GetPercentile(99.9))
+                                 .WithDouble("repetition_read_request_latency_percentile_99.99_ms",
+                                             read_request_latencies_ms_aggregates.GetPercentile(99.99))
+                                 .WithDouble("repetition_read_request_latency_std_dev_ms",
+                                             read_request_latencies_ms_aggregates.GetStandardDeviation());
         return std::make_tuple("repetition_metrics_request_latency", metrics.View().WriteCompact());
       })
       .WithObjectRepetitionMetric([&](const Ec2BenchmarkRepetitionResult& repetition_result) {

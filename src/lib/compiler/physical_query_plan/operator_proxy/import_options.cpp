@@ -73,13 +73,13 @@ ImportOptions::ImportOptions(ImportFormat object_format, const std::vector<Colum
 }
 
 ImportOptions::ImportOptions(CsvFormatReaderOptions csv_format_reader_options)
-    : import_format_(ImportFormat::kCsv), reader_options_(std::move(csv_format_reader_options)) {};
+    : import_format_(ImportFormat::kCsv), reader_options_(std::move(csv_format_reader_options)) {}
 
 ImportOptions::ImportOptions(OrcFormatReaderOptions orc_format_reader_options)
-    : import_format_(ImportFormat::kOrc), reader_options_(std::move(orc_format_reader_options)) {};
+    : import_format_(ImportFormat::kOrc), reader_options_(std::move(orc_format_reader_options)) {}
 
 ImportOptions::ImportOptions(ParquetFormatReaderOptions parquet_format_reader_options)
-    : import_format_(ImportFormat::kParquet), reader_options_(std::move(parquet_format_reader_options)) {};
+    : import_format_(ImportFormat::kParquet), reader_options_(std::move(parquet_format_reader_options)) {}
 
 Aws::Utils::Json::JsonValue ImportOptions::ToJson() const {
   Aws::Utils::Json::JsonValue json_output;

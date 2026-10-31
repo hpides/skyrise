@@ -29,10 +29,12 @@ const Aws::String kName = "lambdaStartupLatencyBenchmark";
 const Aws::String kBucketName = kName + "-" + RandomString(8, kCharacterSetLower + kCharacterSetDecimal);
 const std::vector<Aws::String> kFunctionPackagesAsS3Object{
     "S3_skyriseSizedFunction10MB", "S3_skyriseSizedFunction20MB", "S3_skyriseSizedFunction30MB",
-    "S3_skyriseSizedFunction40MB", "S3_skyriseSizedFunction50MB", "S3_skyriseSizedFunction100MB"};
-const std::vector<Aws::String> kFunctionPackagesAsZipFile{"skyriseMinimalFunction",   "skyriseSizedFunction10MB",
-                                                          "skyriseSizedFunction20MB", "skyriseSizedFunction30MB",
-                                                          "skyriseSizedFunction40MB", "skyriseSizedFunction50MB"};
+    "S3_skyriseSizedFunction40MB", "S3_skyriseSizedFunction50MB", "S3_skyriseSizedFunction100MB",
+};
+const std::vector<Aws::String> kFunctionPackagesAsZipFile{
+    "skyriseMinimalFunction",   "skyriseSizedFunction10MB", "skyriseSizedFunction20MB",
+    "skyriseSizedFunction30MB", "skyriseSizedFunction40MB", "skyriseSizedFunction50MB",
+};
 constexpr double kTraceProvisioningFactor = 1.4;
 constexpr size_t kTraceRetrievalDelayMs = 10;
 
@@ -85,7 +87,7 @@ Aws::Utils::Array<Aws::Utils::Json::JsonValue> LambdaStartupLatencyBenchmark::On
         }
 
         config_result_segments_futures->emplace_back(
-            invocation_result.GetInstanceId(), std::async([&]() {
+            invocation_result.GetInstanceId(), std::async([&] {
               std::map<Aws::String, Aws::Utils::Json::JsonValue> segments;
 
               try {
@@ -228,14 +230,18 @@ void LambdaStartupLatencyBenchmark::Setup() {
 
           configs_.emplace_back(
               LambdaStartupBenchmarkParameters{
-                  .base_parameters = {.function_instance_size_mb = function_instance_size_mb,
-                                      .concurrent_instance_count = concurrent_instance_count,
-                                      .repetition_count = repetition_count_,
-                                      .after_repetition_delay_min = 0},
+                  .base_parameters =
+                      {
+                          .function_instance_size_mb = function_instance_size_mb,
+                          .concurrent_instance_count = concurrent_instance_count,
+                          .repetition_count = repetition_count_,
+                          .after_repetition_delay_min = 0,
+                      },
                   .package_name = package_name,
                   .payload_size_bytes = 0,
                   .is_event = EventQueue::kNo,
-                  .is_warm = is_warm},
+                  .is_warm = is_warm,
+              },
               config);
         }
       }

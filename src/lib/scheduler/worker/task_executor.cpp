@@ -5,7 +5,7 @@ namespace skyrise {
 TaskExecutor::TaskExecutor(size_t num_threads) {
   thread_pool_.reserve(num_threads);
   for (size_t i = 0; i < num_threads; ++i) {
-    thread_pool_.emplace_back([&]() { WorkerMain(); });
+    thread_pool_.emplace_back([&] { WorkerMain(); });
     thread_ids_.insert(thread_pool_.back().get_id());
   }
 }
@@ -49,6 +49,6 @@ void TaskExecutor::WorkerProcessSingleItem() {
   }
 }
 
-void TaskExecutor::Submit(std::function<void(void)> job) { queue_.Push(std::move(job)); }
+void TaskExecutor::Submit(std::function<void()> job) { queue_.Push(std::move(job)); }
 
 }  // namespace skyrise

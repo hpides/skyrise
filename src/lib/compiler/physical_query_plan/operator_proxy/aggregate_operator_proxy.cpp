@@ -79,7 +79,7 @@ std::shared_ptr<AbstractOperatorProxy> AggregateOperatorProxy::FromJson(const Aw
   aggregates.reserve(json_aggregates.GetLength());
 
   for (size_t i = 0; i < json_aggregates.GetLength(); ++i) {
-    auto deserialized_expression = DeserializeExpression(json_aggregates.GetItem(i));
+    auto const deserialized_expression = DeserializeExpression(json_aggregates.GetItem(i));
     Assert(deserialized_expression->GetExpressionType() == ExpressionType::kAggregate,
            "Expected type AggregateExpression.");
     aggregates.emplace_back(deserialized_expression);

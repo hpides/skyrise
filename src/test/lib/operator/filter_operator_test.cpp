@@ -30,7 +30,7 @@ class FilterOperatorTest : public ::testing::Test {
     table_wrapper_->Execute(nullptr);
 
     operator_context_ = std::make_shared<OperatorExecutionContext>(
-        nullptr, nullptr, []() { return std::make_shared<FragmentScheduler>(); });
+        nullptr, nullptr, [] { return std::make_shared<FragmentScheduler>(); });
   }
 
   static void AssertColumnsAreEqual(const std::shared_ptr<const Table>& table, const ColumnId& column_id,
@@ -198,6 +198,20 @@ TEST_F(FilterOperatorTest, StringNotEquals) {
   filter_operator->Execute(operator_context_);
 
   AssertColumnsAreEqual(filter_operator->GetOutput(), ColumnId{3}, {"a", "what", "Same"});
+}
+
+TEST_F(FilterOperatorTest, StringLike) {
+  const auto filter_operator = CreateFilter(table_wrapper_, ColumnId{3}, PredicateCondition::kLike, "%a%");
+  filter_operator->Execute(operator_context_);
+
+  AssertColumnsAreEqual(filter_operator->GetOutput(), ColumnId{3}, {"a", "what", "Same"});
+}
+
+TEST_F(FilterOperatorTest, StringNotLike) {
+  const auto filter_operator = CreateFilter(table_wrapper_, ColumnId{3}, PredicateCondition::kNotLike, "%a%");
+  filter_operator->Execute(operator_context_);
+
+  AssertColumnsAreEqual(filter_operator->GetOutput(), ColumnId{3}, {"Hello"});
 }
 
 TEST_F(FilterOperatorTest, StringLessThan) {

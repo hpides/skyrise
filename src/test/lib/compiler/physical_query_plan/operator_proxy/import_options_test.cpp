@@ -14,7 +14,7 @@
 namespace skyrise {
 
 class ImportOptionsTest : public ::testing::Test {
- public:
+ protected:
   void SetUp() override {
     column_definitions_a_ = std::make_shared<TableColumnDefinitions>();
     column_definitions_a_->emplace_back("a", DataType::kInt, false);
@@ -34,7 +34,6 @@ class ImportOptionsTest : public ::testing::Test {
     orc_options_.parse_dates_as_string = false;
   }
 
- protected:
   CsvFormatReaderOptions csv_options_;
   OrcFormatReaderOptions orc_options_;
   std::shared_ptr<TableColumnDefinitions> column_definitions_a_;
@@ -133,7 +132,7 @@ TEST_F(ImportOptionsTest, CreateReaderFactoryParquetCustomOptions) {
 
 TEST_F(ImportOptionsTest, CreateReaderFactoryParquetRowGroupIds) {
   ParquetFormatReaderOptions parquet_format_reader_options;
-  std::vector<int32_t> row_group_ids = {0, 1, 2, 3};
+  const std::vector<int32_t> row_group_ids = {0, 1, 2, 3};
 
   parquet_format_reader_options.row_group_ids = row_group_ids;
   const auto import_options = std::make_shared<ImportOptions>(parquet_format_reader_options);

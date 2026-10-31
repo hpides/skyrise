@@ -53,7 +53,7 @@ Aws::String Ec2BenchmarkRunner::GetLatestAmi(Aws::EC2::Model::InstanceType insta
 
   const auto describe_instance_types_response = ec2_client_->DescribeInstanceTypes(describe_instance_types_request);
 
-  const auto check_describe_instance_types_response = [&describe_instance_types_response]() {
+  const auto check_describe_instance_types_response = [&describe_instance_types_response] {
     if (describe_instance_types_response.IsSuccess()) {
       const auto& result = describe_instance_types_response.GetResult();
 
@@ -81,7 +81,7 @@ Aws::String Ec2BenchmarkRunner::GetLatestAmi(Aws::EC2::Model::InstanceType insta
       Aws::SSM::Model::GetParametersRequest().WithNames(Aws::Vector<Aws::String>{image_path});
   const auto get_parameters_response = ssm_client_->GetParameters(latest_ami_request);
 
-  const auto check_get_parameters_response = [&get_parameters_response]() {
+  const auto check_get_parameters_response = [&get_parameters_response] {
     if (get_parameters_response.IsSuccess()) {
       const auto parameters = get_parameters_response.GetResult().GetParameters();
 
@@ -106,7 +106,7 @@ void Ec2BenchmarkRunner::Setup() {
 
   // TODO(tobodner): Deprecate this. We will always start 1 instance per request.
   // Create RunInstancesRequests from current Ec2BenchmarkConfig.
-  const std::vector<size_t> instances_per_request = [&]() {
+  const std::vector<size_t> instances_per_request = [&] {
     std::vector<size_t> result(typed_config_->GetConcurrentInstanceCount() / kMaxInstancesPerRequest,
                                kMaxInstancesPerRequest);
 
@@ -132,7 +132,7 @@ void Ec2BenchmarkRunner::Setup() {
         }
 
         // Base64 encoding of user-data is required.
-        Aws::Utils::ByteBuffer user_data_buffer(user_data.size());
+        const Aws::Utils::ByteBuffer user_data_buffer(user_data.size());
         std::ranges::copy(user_data, user_data_buffer.GetUnderlyingData());
 
         auto run_instances_request =
@@ -140,10 +140,13 @@ void Ec2BenchmarkRunner::Setup() {
                 .WithKeyName("skyrise-ci")
                 .WithInstanceType(typed_config_->GetInstanceType())
                 .WithImageId(latest_image_id)
-                .WithTagSpecifications({Aws::EC2::Model::TagSpecification()
-                                            .WithResourceType(Aws::EC2::Model::ResourceType::instance)
-                                            .WithTags({Aws::EC2::Model::Tag().WithKey("Name").WithValue(
-                                                typed_config_->GetInstanceNames()[i])})})
+                .WithTagSpecifications({
+                    Aws::EC2::Model::TagSpecification()
+                        .WithResourceType(Aws::EC2::Model::ResourceType::instance)
+                        .WithTags({
+                            Aws::EC2::Model::Tag().WithKey("Name").WithValue(typed_config_->GetInstanceNames()[i]),
+                        }),
+                })
                 .WithMinCount(1)
                 .WithMaxCount(1)
                 .WithUserData(Aws::Utils::Base64::Base64().Encode(user_data_buffer))
@@ -191,7 +194,7 @@ std::shared_ptr<AbstractBenchmarkResult> Ec2BenchmarkRunner::OnRunConfig() {
       WarmstartInstances(i);
     }
 
-    Aws::Utils::Json::JsonValue invocation_results = typed_config_->GetBenchmark()(i);
+    const Aws::Utils::Json::JsonValue invocation_results = typed_config_->GetBenchmark()(i);
     result_->SetInvocationResults(invocation_results, i);
 
     TerminateInstances(i);
@@ -282,7 +285,7 @@ void Ec2BenchmarkRunner::StopInstances(const size_t repetition) {
   if (running_instances_.empty()) {
     return;
   }
-  Aws::Vector<Aws::String> instance_ids = GetRunningInstanceIds();
+  const Aws::Vector<Aws::String> instance_ids = GetRunningInstanceIds();
 
   const auto stop_instances_request = Aws::EC2::Model::StopInstancesRequest().WithInstanceIds(instance_ids);
   const auto stop_instances_outcome = ec2_client_->StopInstances(stop_instances_request);
@@ -341,7 +344,7 @@ void Ec2BenchmarkRunner::WarmstartInstances(const size_t repetition) {
     return;
   }
 
-  Aws::Vector<Aws::String> instance_ids = GetRunningInstanceIds();
+  const Aws::Vector<Aws::String> instance_ids = GetRunningInstanceIds();
 
   const auto warmstart_instances_request = Aws::EC2::Model::StartInstancesRequest().WithInstanceIds(instance_ids);
   const auto warmstart_instances_outcome = ec2_client_->StartInstances(warmstart_instances_request);
@@ -403,7 +406,7 @@ void Ec2BenchmarkRunner::TerminateInstances(const size_t repetition) {
     return;
   }
 
-  Aws::Vector<Aws::String> instance_ids = GetRunningInstanceIds();
+  const Aws::Vector<Aws::String> instance_ids = GetRunningInstanceIds();
 
   const auto terminate_instances_outcome =
       ec2_client_->TerminateInstances(Aws::EC2::Model::TerminateInstancesRequest().WithInstanceIds(instance_ids));
@@ -469,7 +472,7 @@ bool Ec2BenchmarkRunner::IsSshActive(const std::string& hostname) {
   ssh_options_set(ssh_session, SSH_OPTIONS_HOST, hostname.c_str());
   ssh_options_set(ssh_session, SSH_OPTIONS_TIMEOUT_USEC, &timeout_us);
 
-  int status = ssh_connect(ssh_session);
+  const int status = ssh_connect(ssh_session);
 
   ssh_disconnect(ssh_session);
   ssh_free(ssh_session);

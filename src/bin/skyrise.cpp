@@ -19,7 +19,7 @@ using namespace skyrise;  // NOLINT(google-build-using-namespace)
  * 2) Non-interactive mode: Triggered, when options are passed to the binary.
  *    E.g., ./skyrise --help to check available options.
  */
-int main(int argc, char** argv) {
+int main(int argc, char* const* argv) {
   RegisterSignalHandler();
   cxxopts::ParseResult parse_result;
   try {
@@ -30,7 +30,7 @@ int main(int argc, char** argv) {
       // 1) Interactive mode.
       // TODO(tobodner): Add interactive mode.
       Aws::SDKOptions options;
-      auto tracker = std::make_shared<skyrise::RequestTracker>();
+      auto const tracker = std::make_shared<skyrise::RequestTracker>();
       tracker->Install(&options);
 
       Aws::InitAPI(options);
@@ -54,6 +54,8 @@ int main(int argc, char** argv) {
         return 0;
       }
 
+      // Keep enum-based tool dispatch extensible as new CLI tools are added.
+      // NOLINTNEXTLINE(readability-trivial-switch)
       switch (ToolOptionToEnum(parse_result[kToolOption].as<std::string>())) {
         case ToolType::kFunctionUpload:
           FunctionUploadTool(parse_result);

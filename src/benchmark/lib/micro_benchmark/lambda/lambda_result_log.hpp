@@ -14,7 +14,7 @@ enum class LambdaResultLogKey : std::uint8_t {
   kMaxMemoryUsed,
   kMemorySize,
   kRequestId,
-  kXrayTraceId
+  kXrayTraceId,
 };
 
 class LambdaResultLog {

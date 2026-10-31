@@ -26,9 +26,9 @@ namespace skyrise {
 using namespace skyrise::expression_functional;
 
 class AggregateOperatorTest : public ::testing::Test {
- public:
+ protected:
   static void SetUpTestSuite() {
-    auto storage = std::make_shared<TestStorage>();
+    auto const storage = std::make_shared<TestStorage>();
 
     table_configuration_.delimiter = '|';
     table_configuration_.has_types = true;
@@ -131,12 +131,11 @@ class AggregateOperatorTest : public ::testing::Test {
     }
   }
 
- protected:
   void SetUp() override {
     storage_ = std::make_shared<TestStorage>();
     scheduler_ = std::make_shared<FragmentScheduler>();
     operator_execution_context_ =
-        std::make_shared<OperatorExecutionContext>(nullptr, nullptr, [this]() { return scheduler_; });
+        std::make_shared<OperatorExecutionContext>(nullptr, nullptr, [this] { return scheduler_; });
   }
 
   inline static CsvFormatReaderOptions table_configuration_;
@@ -154,7 +153,8 @@ TEST_F(AggregateOperatorTest, OperatorName) {
   const auto table = table_1_1_->GetOutput();
   const auto aggregate_expressions = std::vector<std::shared_ptr<AggregateExpression>>{
       Max_(PqpColumn_(ColumnId{1}, table->ColumnDataType(ColumnId{1}), table->ColumnIsNullable(ColumnId{1}),
-                      table->ColumnName(ColumnId{1})))};
+                      table->ColumnName(ColumnId{1}))),
+  };
   const auto aggregate =
       std::make_shared<AggregateHashOperator>(table_1_1_, aggregate_expressions, std::vector<ColumnId>{ColumnId{0}});
 
@@ -165,7 +165,8 @@ TEST_F(AggregateOperatorTest, CannotSumStringColumns) {
   const auto table = table_1_1_string_->GetOutput();
   const auto aggregate_expressions = std::vector<std::shared_ptr<AggregateExpression>>{
       Sum_(PqpColumn_(ColumnId{0}, table->ColumnDataType(ColumnId{0}), table->ColumnIsNullable(ColumnId{0}),
-                      table->ColumnName(ColumnId{0})))};
+                      table->ColumnName(ColumnId{0}))),
+  };
   const auto aggregate = std::make_shared<AggregateHashOperator>(table_1_1_string_, aggregate_expressions,
                                                                  std::vector<ColumnId>{ColumnId{0}});
 
@@ -176,7 +177,8 @@ TEST_F(AggregateOperatorTest, CannotAvgStringColumns) {
   const auto table = table_1_1_string_->GetOutput();
   const auto aggregate_expressions = std::vector<std::shared_ptr<AggregateExpression>>{
       Avg_(PqpColumn_(ColumnId{0}, table->ColumnDataType(ColumnId{0}), table->ColumnIsNullable(ColumnId{0}),
-                      table->ColumnName(ColumnId{0})))};
+                      table->ColumnName(ColumnId{0}))),
+  };
   const auto aggregate = std::make_shared<AggregateHashOperator>(table_1_1_string_, aggregate_expressions,
                                                                  std::vector<ColumnId>{ColumnId{0}});
 
@@ -187,7 +189,8 @@ TEST_F(AggregateOperatorTest, CannotStandardDeviationSampleStringColumns) {
   const auto table = table_1_1_string_->GetOutput();
   const auto aggregate_expressions = std::vector<std::shared_ptr<AggregateExpression>>{
       StandardDeviationSample_(PqpColumn_(ColumnId{0}, table->ColumnDataType(ColumnId{0}),
-                                          table->ColumnIsNullable(ColumnId{0}), table->ColumnName(ColumnId{0})))};
+                                          table->ColumnIsNullable(ColumnId{0}), table->ColumnName(ColumnId{0}))),
+  };
   const auto aggregate = std::make_shared<AggregateHashOperator>(table_1_1_string_, aggregate_expressions,
                                                                  std::vector<ColumnId>{ColumnId{0}});
 
@@ -203,7 +206,8 @@ TEST_F(AggregateOperatorTest, AnyOnGroupWithMultipleEntries) {
   const auto table = table_2_2_filtered_->GetOutput();
   const auto aggregate_expressions = std::vector<std::shared_ptr<AggregateExpression>>{
       Any_(PqpColumn_(ColumnId{2}, table->ColumnDataType(ColumnId{2}), table->ColumnIsNullable(ColumnId{2}),
-                      table->ColumnName(ColumnId{2})))};
+                      table->ColumnName(ColumnId{2}))),
+  };
 
   const auto aggregate = std::make_shared<AggregateHashOperator>(table_2_2_filtered_, aggregate_expressions,
                                                                  std::vector<ColumnId>{ColumnId{0}, ColumnId{1}});
@@ -514,7 +518,7 @@ TEST_F(AggregateOperatorTest, TestStringAggSortAscending) {
   /**
    * This test aggregates the strings of column 0 grouped by column 1 and sorted in ascending order by column 2.
    */
-  std::vector<SortColumnDefinition> sort_column_definitions({SortColumnDefinition(ColumnId(2), SortMode::kAscending)});
+  std::vector<SortColumnDefinition> sort_column_definitions({SortColumnDefinition(ColumnId{2}, SortMode::kAscending)});
   TestOutput<AggregateHashOperator>(table_string_agg_, {{ColumnId{0}, AggregateFunction::kStringAgg}}, {ColumnId{1}},
                                     "tbl/aggregate_operator/groupby_string_agg/result_sorted_ascending.tbl",
                                     sort_column_definitions);
@@ -524,7 +528,7 @@ TEST_F(AggregateOperatorTest, TestStringAggSortDescending) {
   /**
    * This test aggregates the strings of column 0 grouped by column 1 and sorted in descending order by column 2.
    */
-  std::vector<SortColumnDefinition> sort_column_definitions({SortColumnDefinition(ColumnId(2), SortMode::kDescending)});
+  std::vector<SortColumnDefinition> sort_column_definitions({SortColumnDefinition(ColumnId{2}, SortMode::kDescending)});
   TestOutput<AggregateHashOperator>(table_string_agg_, {{ColumnId{0}, AggregateFunction::kStringAgg}}, {ColumnId{1}},
                                     "tbl/aggregate_operator/groupby_string_agg/result_sorted_descending.tbl",
                                     sort_column_definitions);
@@ -534,8 +538,10 @@ TEST_F(AggregateOperatorTest, TestStringAggSortAscendingMultiple) {
   /**
    * This test aggregates the strings of column 0 grouped by column 1 and sorted in ascending order by columns 2 and 0.
    */
-  std::vector<SortColumnDefinition> sort_column_definitions({SortColumnDefinition(ColumnId(2), SortMode::kAscending),
-                                                             SortColumnDefinition(ColumnId(0), SortMode::kAscending)});
+  std::vector<SortColumnDefinition> sort_column_definitions({
+      SortColumnDefinition(ColumnId{2}, SortMode::kAscending),
+      SortColumnDefinition(ColumnId{0}, SortMode::kAscending),
+  });
   TestOutput<AggregateHashOperator>(
       table_string_agg_, {{ColumnId{0}, AggregateFunction::kStringAgg}}, {ColumnId{1}},
       "tbl/aggregate_operator/groupby_string_agg/result_sorted_ascending_multi_column.tbl", sort_column_definitions);
@@ -545,7 +551,8 @@ TEST_F(AggregateOperatorTest, TestStringAggWithFloatColumn) {
   const auto table = table_string_agg_->GetOutput();
   const auto aggregate_expressions = std::vector<std::shared_ptr<AggregateExpression>>{
       String_Agg_(PqpColumn_(ColumnId{1}, table->ColumnDataType(ColumnId{1}), table->ColumnIsNullable(ColumnId{1}),
-                             table->ColumnName(ColumnId{1})))};
+                             table->ColumnName(ColumnId{1}))),
+  };
   const auto aggregate = std::make_shared<AggregateHashOperator>(table_string_agg_, aggregate_expressions,
                                                                  std::vector<ColumnId>{ColumnId{0}});
 

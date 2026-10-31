@@ -16,16 +16,16 @@ namespace skyrise {
 using namespace skyrise::expression_functional;
 
 class OperatorProxyTest : public ::testing::Test {
- public:
+ protected:
   void SetUp() override {
     a_ = PqpColumn_(ColumnId{0}, DataType::kLong, false, "a");
     b_ = PqpColumn_(ColumnId{1}, DataType::kLong, false, "b");
   }
-
- protected:
   std::shared_ptr<AbstractExpression> a_, b_;
-  static inline const std::vector<ObjectReference> kObjectReferences = {ObjectReference("dummy_bucket", "a.orc"),
-                                                                        ObjectReference("dummy_bucket", "b.orc")};
+  static inline const std::vector<ObjectReference> kObjectReferences = {
+      ObjectReference("dummy_bucket", "a.orc"),
+      ObjectReference("dummy_bucket", "b.orc"),
+  };
   static inline const std::vector<ColumnId> kColumnIds = {ColumnId{1}, ColumnId{3}};
 };
 

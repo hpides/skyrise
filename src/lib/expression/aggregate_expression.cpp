@@ -104,6 +104,8 @@ bool AggregateExpression::IsCountStar(const AbstractExpression& expression) {
     return false;
   }
 
+  // Keep the switch aligned with the expression-type cases supported by COUNT(*).
+  // NOLINTNEXTLINE(readability-trivial-switch)
   switch (aggregate_expression.Argument()->GetExpressionType()) {
     case ExpressionType::kPqpColumn: {
       // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)

@@ -14,18 +14,19 @@ namespace skyrise {
 class ChunkReaderTest : public ::testing::Test {
   using ValueSegmentGenerators = std::vector<ValueSegmentGenerator>;
 
+ protected:
   void SetUp() override {
     ValueSegmentGenerators segment_generators;
 
-    const auto string_segment_generator_callback = []() {
+    const auto string_segment_generator_callback = [] {
       return std::make_shared<ValueSegment<std::string>>(std::vector<std::string>(kSizeSegments, "Test"));
     };
 
-    const auto int_segment_generator_callback = []() {
+    const auto int_segment_generator_callback = [] {
       return std::make_shared<ValueSegment<int32_t>>(std::vector<int32_t>(kSizeSegments, 5));
     };
 
-    const auto float_segment_generator_callback = []() {
+    const auto float_segment_generator_callback = [] {
       return std::make_shared<ValueSegment<float>>(std::vector<float>(kSizeSegments, 5.0f));
     };
 
@@ -33,7 +34,7 @@ class ChunkReaderTest : public ::testing::Test {
     segment_generators.emplace_back(int_segment_generator_callback);
     segment_generators.emplace_back(float_segment_generator_callback);
 
-    auto schema = std::make_shared<TableColumnDefinitions>();
+    auto const schema = std::make_shared<TableColumnDefinitions>();
     schema->emplace_back("mock_schema", DataType::kString, false);
     schema->emplace_back("mock_schema_two", DataType::kFloat, false);
 
@@ -47,7 +48,7 @@ class ChunkReaderTest : public ::testing::Test {
     mock_formatter_configuration_error_.num_chunks_until_error = kNumChunksUntilErrorMockFormatter;
 
     mock_formatter_configuration_initialization_error_.num_chunks = kNumChunksMockFormatter;
-    mock_formatter_configuration_initialization_error_.generators = segment_generators;
+    mock_formatter_configuration_initialization_error_.generators = std::move(segment_generators);
     mock_formatter_configuration_initialization_error_.error = true;
     mock_formatter_configuration_initialization_error_.num_chunks_until_error = 0;
 
@@ -59,7 +60,6 @@ class ChunkReaderTest : public ::testing::Test {
     mock_storage_ = std::make_shared<MockStorage>();
   }
 
- protected:
   static constexpr size_t kNumSequentialTasks = 3;
   static constexpr size_t kNumChunksMockFormatter = 3;
   static constexpr size_t kNumChunksUntilErrorMockFormatter = 2;
@@ -77,37 +77,38 @@ class ChunkReaderTest : public ::testing::Test {
 
 TEST_F(ChunkReaderTest, GetFormatReaderFactoryWithDefaultConfiguration) {
   // This tests, if the following code compiles.
-  [[maybe_unused]] auto factory = std::make_shared<FormatReaderFactory<MockChunkReader>>();
+  [[maybe_unused]] auto const factory = std::make_shared<FormatReaderFactory<MockChunkReader>>();
 }
 
 TEST_F(ChunkReaderTest, ChunkErrorTest) {
-  auto format_factory = std::make_shared<FormatReaderFactory<MockChunkReader>>(mock_formatter_configuration_error_);
+  auto const format_factory =
+      std::make_shared<FormatReaderFactory<MockChunkReader>>(mock_formatter_configuration_error_);
   const std::shared_ptr<skyrise::AbstractChunkReader> reader = format_factory->Get(nullptr, 0);
 
   size_t counter_chunk = 0;
   for (; reader->HasNext(); ++counter_chunk) {
-    auto chunk = reader->Next();
+    auto const chunk = reader->Next();
   }
   EXPECT_TRUE(reader->HasError());
   EXPECT_EQ(counter_chunk, kNumChunksUntilErrorMockFormatter);
 }
 
 TEST_F(ChunkReaderTest, InitializationErrorTest) {
-  auto format_factory =
+  auto const format_factory =
       std::make_shared<FormatReaderFactory<MockChunkReader>>(mock_formatter_configuration_initialization_error_);
   const std::shared_ptr<skyrise::AbstractChunkReader> reader = format_factory->Get(nullptr, 0);
 
   size_t counter_chunk = 0;
   for (; reader->HasNext(); ++counter_chunk) {
-    auto chunk = reader->Next();
+    auto const chunk = reader->Next();
   }
   EXPECT_TRUE(reader->HasError());
   EXPECT_EQ(counter_chunk, 0);
 }
 
 TEST_F(ChunkReaderTest, OrcFormatterTest) {
-  auto mock_object_buffer = std::make_shared<MockObjectBuffer>("orc/with_types.orc");
-  auto factory = std::make_shared<FormatReaderFactory<OrcFormatReader>>(orc_options_);
+  auto const mock_object_buffer = std::make_shared<MockObjectBuffer>("orc/with_types.orc");
+  auto const factory = std::make_shared<FormatReaderFactory<OrcFormatReader>>(orc_options_);
 
   const std::shared_ptr<skyrise::AbstractChunkReader> reader =
       factory->Get(mock_object_buffer, mock_object_buffer->BufferSize());
@@ -117,7 +118,7 @@ TEST_F(ChunkReaderTest, OrcFormatterTest) {
 
   size_t chunk_counter = 0;
   while (reader->HasNext()) {
-    auto chunk = reader->Next();
+    auto const chunk = reader->Next();
     if (chunk != nullptr) {
       ++chunk_counter;
     }
@@ -128,8 +129,8 @@ TEST_F(ChunkReaderTest, OrcFormatterTest) {
 }
 
 TEST_F(ChunkReaderTest, ParquetFormatterTest) {
-  auto mock_object_buffer = std::make_shared<MockObjectBuffer>("parquet/with_types.parquet");
-  auto factory = std::make_shared<FormatReaderFactory<ParquetFormatReader>>(parquet_options_);
+  auto const mock_object_buffer = std::make_shared<MockObjectBuffer>("parquet/with_types.parquet");
+  auto const factory = std::make_shared<FormatReaderFactory<ParquetFormatReader>>(parquet_options_);
   const std::shared_ptr<skyrise::AbstractChunkReader> reader =
       factory->Get(mock_object_buffer, mock_object_buffer->BufferSize());
 
@@ -138,7 +139,7 @@ TEST_F(ChunkReaderTest, ParquetFormatterTest) {
 
   size_t chunk_counter = 0;
   while (reader->HasNext()) {
-    auto chunk = reader->Next();
+    auto const chunk = reader->Next();
     if (chunk != nullptr) {
       ++chunk_counter;
     }
@@ -149,8 +150,8 @@ TEST_F(ChunkReaderTest, ParquetFormatterTest) {
 }
 
 TEST_F(ChunkReaderTest, CsvFormatterTest) {
-  auto mock_object_buffer = std::make_shared<MockObjectBuffer>("csv/with_types.csv");
-  auto factory = std::make_shared<FormatReaderFactory<CsvFormatReader>>(csv_options_);
+  auto const mock_object_buffer = std::make_shared<MockObjectBuffer>("csv/with_types.csv");
+  auto const factory = std::make_shared<FormatReaderFactory<CsvFormatReader>>(csv_options_);
   const std::shared_ptr<skyrise::AbstractChunkReader> reader =
       factory->Get(mock_object_buffer, mock_object_buffer->BufferSize());
 
@@ -159,7 +160,7 @@ TEST_F(ChunkReaderTest, CsvFormatterTest) {
 
   size_t chunk_counter = 0;
   while (reader->HasNext()) {
-    auto chunk = reader->Next();
+    auto const chunk = reader->Next();
     if (chunk != nullptr) {
       ++chunk_counter;
     }
@@ -176,7 +177,7 @@ TEST_F(ChunkReaderTest, DiscoverSchemaTest) {
   EXPECT_FALSE(format_reader->HasError());
   EXPECT_TRUE(format_reader->HasNext());
 
-  auto schema = format_reader->GetSchema();
+  auto const schema = format_reader->GetSchema();
   ASSERT_EQ(schema->size(), 2);
 
   while (format_reader->HasNext()) {
@@ -187,7 +188,7 @@ TEST_F(ChunkReaderTest, DiscoverSchemaTest) {
 }
 
 TEST_F(ChunkReaderTest, DefaultConfigurationTest) {
-  auto format_factory = std::make_shared<FormatReaderFactory<MockChunkReader>>();
+  auto const format_factory = std::make_shared<FormatReaderFactory<MockChunkReader>>();
   const std::shared_ptr<skyrise::AbstractChunkReader> reader = format_factory->Get(nullptr, 0);
 
   EXPECT_FALSE(reader->HasError());
@@ -195,7 +196,7 @@ TEST_F(ChunkReaderTest, DefaultConfigurationTest) {
 
   size_t chunk_counter = 0;
   while (reader->HasNext()) {
-    auto chunk = reader->Next();
+    auto const chunk = reader->Next();
     if (chunk != nullptr) {
       ++chunk_counter;
     }

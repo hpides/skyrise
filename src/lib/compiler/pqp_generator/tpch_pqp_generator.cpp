@@ -1,5 +1,11 @@
 #include "tpch_pqp_generator.hpp"
 
+#include <numeric>
+#include <ranges>
+#include <set>
+#include <string_view>
+
+#include <aws/core/utils/logging/LogMacros.h>
 #include <magic_enum/magic_enum.hpp>
 
 #include "compiler/abstract_compiler.hpp"
@@ -9,20 +15,29 @@
 #include "compiler/physical_query_plan/operator_proxy/filter_operator_proxy.hpp"
 #include "compiler/physical_query_plan/operator_proxy/import_operator_proxy.hpp"
 #include "compiler/physical_query_plan/operator_proxy/join_operator_proxy.hpp"
+#include "compiler/physical_query_plan/operator_proxy/limit_operator_proxy.hpp"
 #include "compiler/physical_query_plan/operator_proxy/partition_operator_proxy.hpp"
 #include "compiler/physical_query_plan/operator_proxy/projection_operator_proxy.hpp"
 #include "compiler/physical_query_plan/operator_proxy/sort_operator_proxy.hpp"
 #include "compiler/physical_query_plan/pqp_pipeline.hpp"
+#include "constants.hpp"
 #include "expression/binary_predicate_expression.hpp"
 #include "expression/expression_functional.hpp"
 #include "storage/backend/s3_utils.hpp"
 #include "storage/formats/csv_reader.hpp"
+#include "utils/pipeline_generator.hpp"
 
 namespace skyrise {
 
 TpchPqpGenerator::TpchPqpGenerator(const QueryId& query_id, const ScaleFactor& scale_factor,
-                                   const ObjectReference& shuffle_storage_prefix)
-    : AbstractCompiler(query_id, scale_factor, shuffle_storage_prefix) {}
+                                   const ObjectReference& shuffle_storage_prefix,
+                                   const Aws::Utils::Json::JsonValue& query_configuration,
+                                   std::shared_ptr<const Aws::S3::S3Client> s3_client)
+    : AbstractCompiler(query_id, scale_factor, shuffle_storage_prefix),
+      query_configuration_(query_configuration),
+      s3_client_(std::move(s3_client)) {
+  ValidateQueryConfiguration();
+}
 
 std::vector<std::shared_ptr<PqpPipeline>> TpchPqpGenerator::GeneratePqp() const {
   std::vector<std::shared_ptr<PqpPipeline>> result;
@@ -30,11 +45,68 @@ std::vector<std::shared_ptr<PqpPipeline>> TpchPqpGenerator::GeneratePqp() const 
     case QueryId::kTpchQ1:
       result = GenerateQ1();
       break;
+    case QueryId::kTpchQ2:
+      result = GenerateQ2();
+      break;
+    case QueryId::kTpchQ3:
+      result = GenerateQ3();
+      break;
+    case QueryId::kTpchQ4:
+      result = GenerateQ4();
+      break;
+    case QueryId::kTpchQ5:
+      result = GenerateQ5();
+      break;
     case QueryId::kTpchQ6:
       result = GenerateQ6();
       break;
+    case QueryId::kTpchQ7:
+      result = GenerateQ7();
+      break;
+    case QueryId::kTpchQ8:
+      result = GenerateQ8();
+      break;
+    case QueryId::kTpchQ9:
+      result = GenerateQ9();
+      break;
+    case QueryId::kTpchQ10:
+      result = GenerateQ10();
+      break;
+    case QueryId::kTpchQ11:
+      result = GenerateQ11();
+      break;
     case QueryId::kTpchQ12:
       result = GenerateQ12();
+      break;
+    case QueryId::kTpchQ13:
+      result = GenerateQ13();
+      break;
+    case QueryId::kTpchQ14:
+      result = GenerateQ14();
+      break;
+    case QueryId::kTpchQ15:
+      result = GenerateQ15();
+      break;
+    case QueryId::kTpchQ16:
+      result = GenerateQ16();
+      break;
+    case QueryId::kTpchQ17:
+      result = GenerateQ17();
+      break;
+    case QueryId::kTpchQ18:
+      result = GenerateQ18();
+      break;
+    case QueryId::kTpchQ19:
+      result = GenerateQ19();
+      break;
+    case QueryId::kTpchQ20:
+      result = GenerateQ20();
+      break;
+    case QueryId::kTpchQ21:
+      result = GenerateQ21();
+      break;
+    case QueryId::kTpchQ22:
+      result = GenerateQ22();
       break;
     default:
       Fail("Unknown query.");
@@ -62,8 +134,7 @@ std::vector<ObjectReference> TpchPqpGenerator::ListTableObjects(const std::strin
   const std::string table_prefix = std::string("tpc-h/standard/") + GetFormatName(import_format) + "/sf" +
                                    scale_factor_infix + "/" + table_name + "/";
 
-  // TODO(tobodner): Use base client for this.
-  const auto s3_client = std::make_shared<Aws::S3::S3Client>();
+  const auto s3_client = s3_client_ ? s3_client_ : std::make_shared<Aws::S3::S3Client>();
   S3Storage s3_storage(s3_client, kS3BenchmarkDatasetsBucket);
   const auto outcome = s3_storage.List(table_prefix);
   Assert(!outcome.second.IsError(), outcome.second.GetMessage());
@@ -93,7 +164,22 @@ std::shared_ptr<PqpPipeline> TpchPqpGenerator::GeneratePipeline(const std::strin
                                                                 const std::shared_ptr<AbstractOperatorProxy>& pqp,
                                                                 const FileFormat& export_format,
                                                                 std::vector<ObjectReference> input_objects,
-                                                                std::vector<ObjectReference> output_objects) {
+                                                                std::vector<ObjectReference>& output_objects) {
+  // output_objects.size() is the configured worker count. Round-robin distribution requires each worker to receive at
+  // least one input file, so a worker_count larger than the input file count would leave workers idle and previously
+  // hard-asserted. Cap the worker count to the number of input files and warn, keeping worker_count configurable
+  // without crashing valid requests (e.g. worker_count=16 on a 4-file scan). output_objects is capped IN PLACE (by
+  // reference) so the caller returns the same trimmed list to the successor pipeline — otherwise the successor would
+  // reference intermediate objects that were never written by this pipeline.
+  if (output_objects.size() > input_objects.size()) {
+    AWS_LOGSTREAM_WARN(kCoordinatorTag.c_str(), "Pipeline " << pipeline_id << " requested " << output_objects.size()
+                                                            << " workers but only " << input_objects.size()
+                                                            << " input file(s) are available; capping worker count to "
+                                                            << input_objects.size() << ".");
+    output_objects.erase(output_objects.begin() + static_cast<std::ptrdiff_t>(input_objects.size()),
+                         output_objects.end());
+  }
+  Assert(!output_objects.empty(), "A pipeline must have at least one worker / output object.");
   std::vector<std::unordered_map<std::string, std::vector<ObjectReference>>> worker_input_mappings;
   worker_input_mappings.resize(output_objects.size());
   std::string input_id;
@@ -111,343 +197,120 @@ std::shared_ptr<PqpPipeline> TpchPqpGenerator::GeneratePipeline(const std::strin
   return pipeline;
 }
 
-std::pair<std::vector<ObjectReference>, std::shared_ptr<PqpPipeline>> TpchPqpGenerator::GenerateQ1Pipeline1(
-    const std::vector<ObjectReference>& /*input_objects*/) {
-  return {std::pair<std::vector<ObjectReference>, std::shared_ptr<PqpPipeline>>()};
-}
-std::pair<std::vector<ObjectReference>, std::shared_ptr<PqpPipeline>> TpchPqpGenerator::GenerateQ1Pipeline2(
-    const std::vector<ObjectReference>& /*input_objects*/) {
-  return {std::pair<std::vector<ObjectReference>, std::shared_ptr<PqpPipeline>>()};
-}
-std::vector<std::shared_ptr<PqpPipeline>> TpchPqpGenerator::GenerateQ1() {
-  return {std::vector<std::shared_ptr<PqpPipeline>>()};
-}
+namespace {
+// Top-level query configuration key selecting an alternative join order (see GetPlanShape()).
+const std::string kPlanShapeKey = "plan_shape";
+}  // namespace
 
-std::pair<std::vector<ObjectReference>, std::shared_ptr<PqpPipeline>> TpchPqpGenerator::GenerateQ6Pipeline1(
-    const std::vector<ObjectReference>& input_objects) const {
-  // NOLINTNEXTLINE(google-build-using-namespace)
-  using namespace expression_functional;
-
-  const std::string l_shipdate_start = "1994-01-01";
-  const float l_discount = 0.06;
-  const int32_t l_quantity = 24;
-
-  const std::string import_id = "import";
-  const auto import_operator =
-      std::make_shared<ImportOperatorProxy>(std::vector<ObjectReference>{}, std::vector<ColumnId>{4, 5, 6, 10});
-  import_operator->SetIdentity(import_id);
-
-  auto l_shipdate_end = l_shipdate_start;
-  l_shipdate_end[3] += 1;
-  const auto predicate1 = std::make_shared<BetweenExpression>(PredicateCondition::kBetweenUpperExclusive,
-                                                              PqpColumn_(3, DataType::kString, false, "l_shipdate"),
-                                                              Value_(l_shipdate_start), Value_(l_shipdate_end));
-  const auto filter_operator1 = std::make_shared<FilterOperatorProxy>(predicate1);
-  filter_operator1->SetLeftInput(import_operator);
-
-  const auto predicate2 = std::make_shared<BetweenExpression>(PredicateCondition::kBetweenInclusive,
-                                                              PqpColumn_(2, DataType::kFloat, false, "l_discount"),
-                                                              Value_(l_discount - 0.01f), Value_(l_discount + 0.01f));
-  const auto filter_operator2 = std::make_shared<FilterOperatorProxy>(predicate2);
-  filter_operator2->SetLeftInput(filter_operator1);
-
-  const auto predicate3 = std::make_shared<BinaryPredicateExpression>(
-      PredicateCondition::kLessThan, PqpColumn_(0, DataType::kFloat, false, "l_quantity"), Value_(l_quantity));
-  const auto filter_operator3 = std::make_shared<FilterOperatorProxy>(predicate3);
-  filter_operator3->SetLeftInput(filter_operator2);
-
-  const std::vector<std::shared_ptr<AbstractExpression>> expressions{Mul_(
-      PqpColumn_(1, DataType::kFloat, false, "l_extendedprice"), PqpColumn_(2, DataType::kFloat, false, "l_discount"))};
-  const auto projection_operator = std::make_shared<ProjectionOperatorProxy>(expressions);
-  projection_operator->SetLeftInput(filter_operator3);
-
-  std::vector<std::shared_ptr<AbstractExpression>> aggregates = {
-      Sum_(PqpColumn_(0, DataType::kFloat, false, "revenue"))};
-  const std::vector<ColumnId> groupby_column_ids{};
-  const auto aggregate_operator = std::make_shared<AggregateOperatorProxy>(groupby_column_ids, aggregates);
-  aggregate_operator->SetLeftInput(projection_operator);
-
-  const auto export_operator =
-      std::make_shared<ExportOperatorProxy>(ObjectReference("mock", "mock"), kIntermediateResultsExportFormat);
-  export_operator->SetLeftInput(aggregate_operator);
-
-  const std::string pipeline_id = "pipeline-1";
-  const size_t worker_count = (input_objects.size() / 5) + (input_objects.size() % 5);
-  auto output_objects = GenerateOutputObjectIds(worker_count, pipeline_id, kIntermediateResultsExportFormat);
-  return {output_objects, GeneratePipeline(pipeline_id, import_id, export_operator, kIntermediateResultsExportFormat,
-                                           input_objects, output_objects)};
-}
-
-std::pair<std::vector<ObjectReference>, std::shared_ptr<PqpPipeline>> TpchPqpGenerator::GenerateQ6Pipeline2(
-    const std::vector<ObjectReference>& input_objects) const {
-  // NOLINTNEXTLINE(google-build-using-namespace)
-  using namespace expression_functional;
-
-  const std::string import_id = "import";
-  const auto import_operator =
-      std::make_shared<ImportOperatorProxy>(std::vector<ObjectReference>{}, std::vector<ColumnId>{0});
-  import_operator->SetIdentity(import_id);
-
-  std::vector<std::shared_ptr<AbstractExpression>> aggregates = {std::make_shared<AggregateExpression>(
-      AggregateFunction::kSum, PqpColumn_(0, DataType::kDouble, false, "revenue"))};
-  const std::vector<ColumnId> groupby_column_ids{};
-  const auto aggregate_operator = std::make_shared<AggregateOperatorProxy>(groupby_column_ids, aggregates);
-  aggregate_operator->SetLeftInput(import_operator);
-
-  const std::vector<ColumnId>& column_ids_alias = {0};
-  const std::vector<std::string>& aliases = {"revenue"};
-  const auto alias_operator = std::make_shared<AliasOperatorProxy>(column_ids_alias, aliases);
-  alias_operator->SetLeftInput(aggregate_operator);
-
-  const auto export_operator = std::make_shared<ExportOperatorProxy>(ObjectReference("mock", "mock"), FileFormat::kCsv);
-  export_operator->SetLeftInput(alias_operator);
-
-  const std::string pipeline_id = "pipeline-2";
-  auto output_objects = GenerateOutputObjectIds(1, pipeline_id, FileFormat::kCsv);
-  return {output_objects,
-          GeneratePipeline(pipeline_id, import_id, export_operator, FileFormat::kCsv, input_objects, output_objects)};
-}
-
-std::vector<std::shared_ptr<PqpPipeline>> TpchPqpGenerator::GenerateQ6() const {
-  const auto pipeline1 = GenerateQ6Pipeline1(ListTableObjects("lineitem", FileFormat::kParquet));
-  const auto pipeline2 = GenerateQ6Pipeline2(pipeline1.first);
-
-  pipeline1.second->SetAsPredecessorOf(pipeline2.second);
-
-  return {pipeline1.second, pipeline2.second};
-}
-
-std::pair<std::vector<ObjectReference>, std::shared_ptr<PqpPipeline>> TpchPqpGenerator::GenerateQ12Pipeline1(
-    const size_t partition_count, const std::vector<ObjectReference>& input_objects) const {
-  // NOLINTNEXTLINE(google-build-using-namespace)
-  using namespace expression_functional;
-
-  const std::vector<std::string> l_shipmode_in = {"MAIL", "SHIP"};
-  const std::string l_receiptdate_start = "1994-01-01";  // inclusive
-  const std::string l_receiptdate_end = "1995-01-01";    // exclusive
-
-  const std::string left_import_id = "left_import";
-  const auto import_operator =
-      std::make_shared<ImportOperatorProxy>(std::vector<ObjectReference>{}, std::vector<ColumnId>{0, 10, 11, 12, 14});
-  import_operator->SetIdentity(left_import_id);
-
-  const auto predicate1 = std::make_shared<BetweenExpression>(PredicateCondition::kBetweenUpperExclusive,
-                                                              PqpColumn_(3, DataType::kString, false, "l_receiptdate"),
-                                                              Value_(l_receiptdate_start), Value_(l_receiptdate_end));
-  const auto filter_operator1 = std::make_shared<FilterOperatorProxy>(predicate1);
-  filter_operator1->SetLeftInput(import_operator);
-
-  const auto predicate2 =
-      std::make_shared<InExpression>(PredicateCondition::kIn, PqpColumn_(4, DataType::kString, false, "l_shipmode"),
-                                     List_(Value_(l_shipmode_in.front()), Value_(l_shipmode_in.back())));
-  const auto filter_operator2 = std::make_shared<FilterOperatorProxy>(predicate2);
-  filter_operator2->SetLeftInput(filter_operator1);
-
-  const auto predicate3 = std::make_shared<BinaryPredicateExpression>(
-      PredicateCondition::kLessThan, PqpColumn_(1, DataType::kString, false, "l_shipdate"),
-      PqpColumn_(2, DataType::kString, false, "l_commitdate"));
-  const auto filter_operator3 = std::make_shared<FilterOperatorProxy>(predicate3);
-  filter_operator3->SetLeftInput(filter_operator2);
-
-  const auto predicate4 = std::make_shared<BinaryPredicateExpression>(
-      PredicateCondition::kLessThan, PqpColumn_(2, DataType::kString, false, "l_commitdate"),
-      PqpColumn_(3, DataType::kString, false, "l_receiptdate"));
-  const auto filter_operator4 = std::make_shared<FilterOperatorProxy>(predicate4);
-  filter_operator4->SetLeftInput(filter_operator3);
-
-  const std::vector<std::shared_ptr<AbstractExpression>> expressions{
-      PqpColumn_(0, DataType::kInt, false, "l_orderkey"), PqpColumn_(4, DataType::kString, false, "l_shipmode")};
-  const auto projection_operator = std::make_shared<ProjectionOperatorProxy>(expressions);
-  projection_operator->SetLeftInput(filter_operator4);
-
-  const auto partition_operator = std::make_shared<PartitionOperatorProxy>(
-      std::make_shared<HashPartitioningFunction>(std::set<ColumnId>{0}, partition_count));
-  partition_operator->SetLeftInput(projection_operator);
-
-  const auto export_operator =
-      std::make_shared<ExportOperatorProxy>(ObjectReference("mock", "mock"), kIntermediateResultsExportFormat);
-  export_operator->SetLeftInput(partition_operator);
-
-  const std::string pipeline_id = "pipeline-1";
-  const size_t worker_count = ((input_objects.size() / 5) + (input_objects.size() % 5));
-  auto output_objects = GenerateOutputObjectIds(worker_count, pipeline_id, kIntermediateResultsExportFormat);
-  const auto pipeline1 = GeneratePipeline(pipeline_id, left_import_id, export_operator,
-                                          kIntermediateResultsExportFormat, input_objects, output_objects);
-  return {output_objects, pipeline1};
-}
-
-std::pair<std::vector<ObjectReference>, std::shared_ptr<PqpPipeline>> TpchPqpGenerator::GenerateQ12Pipeline2(
-    const size_t partition_count, const std::vector<ObjectReference>& input_objects) const {
-  const std::string left_import_id = "left_import";
-  const auto import_operator =
-      std::make_shared<ImportOperatorProxy>(std::vector<ObjectReference>{}, std::vector<ColumnId>{0, 5});
-  import_operator->SetIdentity(left_import_id);
-
-  const auto partition_operator = std::make_shared<PartitionOperatorProxy>(
-      std::make_shared<HashPartitioningFunction>(std::set<ColumnId>{0}, partition_count));
-  partition_operator->SetLeftInput(import_operator);
-
-  std::shared_ptr<ExportOperatorProxy> export_operator =
-      std::make_shared<ExportOperatorProxy>(ObjectReference("mock", "mock"), kIntermediateResultsExportFormat);
-  export_operator->SetLeftInput(partition_operator);
-
-  const std::string pipeline_id = "pipeline-2";
-  const size_t worker_count = (input_objects.size() / 3) + (input_objects.size() % 3);
-  auto output_objects = GenerateOutputObjectIds(worker_count, pipeline_id, kIntermediateResultsExportFormat);
-  const auto pipeline2 = GeneratePipeline(pipeline_id, left_import_id, export_operator,
-                                          kIntermediateResultsExportFormat, input_objects, output_objects);
-  return {output_objects, pipeline2};
-}
-
-std::pair<std::vector<ObjectReference>, std::shared_ptr<PqpPipeline>> TpchPqpGenerator::GenerateQ12Pipeline3(
-    const size_t partition_count, const std::vector<ObjectReference>& input_objects_left,
-    const std::vector<ObjectReference>& input_objects_right) const {
-  // NOLINTNEXTLINE(google-build-using-namespace)
-  using namespace expression_functional;
-
-  const std::string left_import_id = "left_import";
-  auto import_operator_left =
-      std::make_shared<ImportOperatorProxy>(std::vector<ObjectReference>{}, std::vector<ColumnId>{0, 1});
-  import_operator_left->SetIdentity(left_import_id);
-
-  const std::string right_import_id = "right_import";
-  auto import_operator_right =
-      std::make_shared<ImportOperatorProxy>(std::vector<ObjectReference>{}, std::vector<ColumnId>{0, 1});
-  import_operator_right->SetIdentity(right_import_id);
-
-  std::vector<std::shared_ptr<JoinOperatorPredicate>> empty_secondary_predicates;
-  const auto predicate = std::make_shared<JoinOperatorPredicate>(JoinOperatorPredicate{
-      .column_id_left = 0, .column_id_right = 0, .predicate_condition = PredicateCondition::kEquals});
-  const auto join_operator =
-      std::make_shared<JoinOperatorProxy>(JoinMode::kInner, predicate, empty_secondary_predicates);
-  join_operator->SetLeftInput(import_operator_left);
-  join_operator->SetRightInput(import_operator_right);
-
-  const std::vector<std::shared_ptr<AbstractExpression>> expressions{
-      PqpColumn_(1, DataType::kString, false, "l_shipmode"),
-      Case_(Or_(Equals_(PqpColumn_(3, DataType::kString, false, "o_orderpriority"), Value_("1-URGENT")),
-                Equals_(PqpColumn_(3, DataType::kString, false, "o_orderpriority"), Value_("2-HIGH"))),
-            1, 0),
-      Case_(And_(NotEquals_(PqpColumn_(3, DataType::kString, false, "o_orderpriority"), Value_("1-URGENT")),
-                 NotEquals_(PqpColumn_(3, DataType::kString, false, "o_orderpriority"), Value_("2-HIGH"))),
-            1, 0)};
-
-  const auto projection_operator = std::make_shared<ProjectionOperatorProxy>(expressions);
-  projection_operator->SetLeftInput(join_operator);
-
-  std::vector<std::shared_ptr<AbstractExpression>> aggregates = {
-      Sum_(PqpColumn_(1, DataType::kInt, false, "high_line_count")),
-      Sum_(PqpColumn_(2, DataType::kInt, false, "low_line_count"))};
-  const auto aggregate_operator = std::make_shared<AggregateOperatorProxy>(std::vector<ColumnId>{0}, aggregates);
-  aggregate_operator->SetLeftInput(projection_operator);
-
-  auto export_operator =
-      std::make_shared<ExportOperatorProxy>(ObjectReference("mock", "mock"), kIntermediateResultsExportFormat);
-  export_operator->SetLeftInput(aggregate_operator);
-
-  const std::string pipeline_id = "pipeline-3";
-  const auto output_objects = GenerateOutputObjectIds(partition_count, pipeline_id, kIntermediateResultsExportFormat);
-
-  auto pipeline3 = std::make_shared<PqpPipeline>(pipeline_id, export_operator);
-
-  std::string left_input_id;
-  left_input_id.append("pipeline-3").append("-").append(left_import_id);
-  std::string right_input_id;
-  right_input_id.append("pipeline-3").append("-").append(right_import_id);
-  for (size_t i = 0; i < partition_count; ++i) {
-    std::unordered_map<std::string, std::vector<ObjectReference>> map;
-    map[left_input_id] = std::vector<ObjectReference>{};
-    for (const auto& left_input : input_objects_left) {
-      map[left_input_id].emplace_back(shuffle_storage_.bucket_name, left_input.identifier, "",
-                                      std::vector<int32_t>{static_cast<int32_t>(i)});
-    }
-    map[right_input_id] = std::vector<ObjectReference>{};
-    for (const auto& right_input : input_objects_right) {
-      map[right_input_id].emplace_back(shuffle_storage_.bucket_name, right_input.identifier, "",
-                                       std::vector<int32_t>{static_cast<int32_t>(i)});
-    }
-    const PipelineFragmentDefinition fragment(map, output_objects[i], FileFormat::kParquet);
-    pipeline3->AddFragmentDefinition(fragment);
-  }
-  return {output_objects, pipeline3};
-}
-
-std::pair<std::vector<ObjectReference>, std::shared_ptr<PqpPipeline>> TpchPqpGenerator::GenerateQ12Pipeline4(
-    const size_t partition_count, const std::vector<ObjectReference>& input_objects) const {
-  // NOLINTNEXTLINE(google-build-using-namespace)
-  using namespace expression_functional;
-
-  const std::string left_import_id = "left_import";
-  const auto import_operator =
-      std::make_shared<ImportOperatorProxy>(std::vector<ObjectReference>{}, std::vector<ColumnId>{0, 1, 2});
-  import_operator->SetIdentity(left_import_id);
-
-  std::vector<std::shared_ptr<AbstractExpression>> aggregates = {
-      Sum_(PqpColumn_(1, DataType::kLong, false, "high_line_count")),
-      Sum_(PqpColumn_(2, DataType::kLong, false, "low_line_count"))};
-  const auto aggregate_operator = std::make_shared<AggregateOperatorProxy>(std::vector<ColumnId>{0}, aggregates);
-  aggregate_operator->SetLeftInput(import_operator);
-
-  const auto sort_operator =
-      std::make_shared<SortOperatorProxy>(std::vector<SortColumnDefinition>{SortColumnDefinition(0)});
-  sort_operator->SetLeftInput(aggregate_operator);
-
-  const auto alias_operator = std::make_shared<AliasOperatorProxy>(
-      std::vector<ColumnId>{0, 1, 2}, std::vector<std::string>{"l_shipmode", "high_line_count", "low_line_count"});
-  alias_operator->SetLeftInput(sort_operator);
-
-  auto export_operator =
-      std::make_shared<ExportOperatorProxy>(ObjectReference("mock", "mock"), kIntermediateResultsExportFormat);
-  export_operator->SetLeftInput(alias_operator);
-
-  const std::string pipeline_id = "pipeline-4";
-  auto output_objects = GenerateOutputObjectIds(partition_count, pipeline_id, FileFormat::kCsv);
-  const auto pipeline4 =
-      GeneratePipeline(pipeline_id, left_import_id, export_operator, FileFormat::kCsv, input_objects, output_objects);
-  return {output_objects, pipeline4};
-}
-
-std::vector<std::shared_ptr<PqpPipeline>> TpchPqpGenerator::GenerateQ12() const {
-  size_t partition_count = 0;
-  switch (scale_factor_) {
-    case ScaleFactor::kSf1: {
-      partition_count = 3;
-    } break;
-    case ScaleFactor::kSf10: {
-      partition_count = 10;
-    } break;
-    case ScaleFactor::kSf100: {
-      partition_count = 30;
-    } break;
-    case ScaleFactor::kSf1000: {
-      partition_count = 100;
-    }
+size_t TpchPqpGenerator::GetWorkerCount(const std::string& pipeline_id) const {
+  if (query_configuration_.View().KeyExists(pipeline_id) &&
+      query_configuration_.View().GetObject(pipeline_id).KeyExists("worker_count")) {
+    return query_configuration_.View().GetObject(pipeline_id).GetInt64("worker_count");
   }
 
-  const auto pipeline1 = GenerateQ12Pipeline1(partition_count, ListTableObjects("lineitem", FileFormat::kParquet));
-  const auto pipeline2 = GenerateQ12Pipeline2(partition_count, ListTableObjects("orders", FileFormat::kParquet));
-  const auto pipeline3 = GenerateQ12Pipeline3(partition_count, pipeline1.first, pipeline2.first);
-  const auto pipeline4 = GenerateQ12Pipeline4(1, pipeline3.first);
+  return 1;
+}
 
-  pipeline1.second->SetAsPredecessorOf(pipeline3.second);
-  pipeline2.second->SetAsPredecessorOf(pipeline3.second);
-  pipeline3.second->SetAsPredecessorOf(pipeline4.second);
+JoinAlgorithm TpchPqpGenerator::GetJoinAlgorithmForPipeline(const std::string& pipeline_id) const {
+  if (query_configuration_.View().KeyExists(pipeline_id) &&
+      query_configuration_.View().GetObject(pipeline_id).KeyExists("join_algorithm")) {
+    const std::string algorithm_name = query_configuration_.View().GetObject(pipeline_id).GetString("join_algorithm");
+    // Fatal on an invalid name rather than silently defaulting: a typo must not quietly run a different join
+    // algorithm than the benchmark requested. ValidateQueryConfiguration already rejects this at construction;
+    // this Fail is the defense-in-depth fallback.
+    const auto algorithm = magic_enum::enum_cast<JoinAlgorithm>(algorithm_name);
+    Assert(algorithm.has_value(),
+           "Unknown join_algorithm '" + algorithm_name + "' in query configuration for " + pipeline_id + ".");
+    return algorithm.value();
+  }
 
-  return {pipeline1.second, pipeline2.second, pipeline3.second, pipeline4.second};
+  return JoinAlgorithm::kPartitionedHashJoin;
+}
+
+std::string TpchPqpGenerator::GetPlanShape() const {
+  if (query_configuration_.View().KeyExists(kPlanShapeKey)) {
+    return query_configuration_.View().GetString(kPlanShapeKey);
+  }
+  return "";
+}
+
+void TpchPqpGenerator::ValidateQueryConfiguration() const {
+  const auto configuration_view = query_configuration_.View();
+
+  // Top-level keys are per-pipeline config objects, plus an optional schema_version. Fatal on invalid values / unknown
+  // per-pipeline keys; absent keys are fine (they fall back to defaults). Note: "worker_memory" is an
+  // accepted, documented key that is not yet consumed by the generator (worker memory sizing is not wired through this
+  // path yet); it is allowlisted so a config following the PR's documentation is not rejected.
+  static const std::set<std::string_view> kAllowedPipelineKeys = {"worker_count", "worker_memory", "join_algorithm"};
+  static const std::string kSchemaVersionKey = "schema_version";
+
+  for (const auto& [pipeline_id, pipeline_config] : configuration_view.GetAllObjects()) {
+    if (pipeline_id == kSchemaVersionKey) {
+      continue;
+    }
+    if (pipeline_id == kPlanShapeKey) {
+      Assert(pipeline_config.IsString(), "The query configuration's plan_shape must be a string.");
+      continue;
+    }
+
+    for (const auto& [key, value] : pipeline_config.GetAllObjects()) {
+      Assert(kAllowedPipelineKeys.contains(std::string_view(key)),
+             "Unknown key '" + std::string(key) + "' in query configuration for pipeline '" + std::string(pipeline_id) +
+                 "'. Allowed keys: worker_count, worker_memory, join_algorithm.");
+      if (key == "worker_count") {
+        Assert(value.IsIntegerType() && value.AsInt64() > 0,
+               "worker_count must be a positive integer for pipeline '" + std::string(pipeline_id) + "'.");
+      }
+    }
+
+    if (pipeline_config.KeyExists("join_algorithm")) {
+      const std::string algorithm_name = pipeline_config.GetString("join_algorithm");
+      Assert(magic_enum::enum_cast<JoinAlgorithm>(algorithm_name).has_value(),
+             "Unknown join_algorithm '" + algorithm_name + "' in query configuration for pipeline '" +
+                 std::string(pipeline_id) + "'.");
+    }
+  }
+}
+
+void TpchPqpGenerator::SetAsPredecessorOf(std::optional<std::shared_ptr<PqpPipeline>> predecessor,
+                                          std::optional<std::shared_ptr<PqpPipeline>> successor) {
+  if (predecessor.has_value() && successor.has_value()) {
+    predecessor.value()->SetAsPredecessorOf(successor.value());
+  }
+}
+
+std::vector<std::shared_ptr<PqpPipeline>> TpchPqpGenerator::FilterNonEmptyPipelines(
+    const std::vector<std::optional<std::shared_ptr<PqpPipeline>>>& pipelines) {
+  auto pipelines_range = pipelines | std::views::filter([](const auto& opt) { return opt.has_value(); }) |
+                         std::views::transform([](const auto& opt) { return opt.value(); });
+  std::vector<std::shared_ptr<PqpPipeline>> result;
+  result.reserve(pipelines.size());
+  std::ranges::copy(pipelines_range, std::back_inserter(result));
+  return result;
 }
 
 TpchPqpGeneratorConfig::TpchPqpGeneratorConfig(const CompilerName& compiler_name, const QueryId& query_id,
                                                const ScaleFactor& scale_factor,
-                                               const ObjectReference& shuffle_storage_prefix)
-    : AbstractCompilerConfig(compiler_name, query_id, scale_factor, shuffle_storage_prefix) {}
+                                               const ObjectReference& shuffle_storage_prefix,
+                                               const Aws::Utils::Json::JsonValue& query_configuration)
+    : AbstractCompilerConfig(compiler_name, query_id, scale_factor, shuffle_storage_prefix),
+      query_configuration_(query_configuration) {}
 
 std::shared_ptr<AbstractCompiler> TpchPqpGeneratorConfig::GenerateCompiler() const {
-  return std::make_shared<TpchPqpGenerator>(query_id_, scale_factor_, shuffle_storage_);
+  return std::make_shared<TpchPqpGenerator>(query_id_, scale_factor_, shuffle_storage_, query_configuration_);
 }
 
 bool TpchPqpGeneratorConfig::operator==(const TpchPqpGeneratorConfig& other) const {
   return query_id_ == other.query_id_ && scale_factor_ == other.scale_factor_ &&
-         shuffle_storage_ == other.shuffle_storage_;
+         shuffle_storage_ == other.shuffle_storage_ &&
+         query_configuration_.View().WriteCompact() == other.query_configuration_.View().WriteCompact();
+}
+
+Aws::Utils::Json::JsonValue TpchPqpGeneratorConfig::ToJson() const {
+  // Serialize the base fields, then add query_configuration_ (per-pipeline worker_count / worker_memory /
+  // join_algorithm). Without this, FromJson reads back an empty configuration and workers fall back to defaults.
+  return AbstractCompilerConfig::ToJson().WithObject(kCoordinatorRequestQueryConfigurationAttribute,
+                                                     query_configuration_);
 }
 
 }  // namespace skyrise

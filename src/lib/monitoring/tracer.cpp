@@ -69,7 +69,8 @@ void Tracer::SendTrace() {
             std::chrono::duration<double>(subsegment_information.front().timestamp.time_since_epoch()).count(),
         .end_time = std::chrono::duration<double>(subsegment_information.back().timestamp.time_since_epoch()).count(),
         .trace_id = trace_id_,
-        .parent_id = parent_id_};
+        .parent_id = parent_id_,
+    };
 
     for (size_t i = 0; i < subsegment_information.size() - 1; ++i) {
       const auto stage_subsegment_id = RandomString(16, kCharacterSetHex);
@@ -80,7 +81,8 @@ void Tracer::SendTrace() {
           .start_time = std::chrono::duration<double>(subsegment_information[i].timestamp.time_since_epoch()).count(),
           .end_time = std::chrono::duration<double>(subsegment_information[i + 1].timestamp.time_since_epoch()).count(),
           .trace_id = trace_id_,
-          .parent_id = operator_subsegment_id};
+          .parent_id = operator_subsegment_id,
+      };
 
       put_trace_segments_request.AddTraceSegmentDocuments(stage_subsegment.ToJson().View().WriteCompact());
     }

@@ -49,7 +49,8 @@ TEST(ExpressionSerializationTest, AggregateExpressions) {
       std::make_shared<AggregateExpression>(AggregateFunction::kAvg, column_a),
       std::make_shared<AggregateExpression>(
           AggregateFunction::kCount,
-          std::make_shared<PqpColumnExpression>(kInvalidColumnId, DataType::kNull, false, "*"))};
+          std::make_shared<PqpColumnExpression>(kInvalidColumnId, DataType::kNull, false, "*")),
+  };
   TestSerializeAndDeserialize(expressions);
 }
 
@@ -60,19 +61,25 @@ TEST(ExpressionSerializationTest, ArithmeticExpressions) {
 
 TEST(ExpressionSerializationTest, BetweenExpressions) {
   const std::vector<std::shared_ptr<AbstractExpression>> expressions = {
-      BetweenInclusive_(5.0f, 3.1, 5), BetweenLowerExclusive_(4, 3.0, 5.0), BetweenLowerExclusive_(3, 3, Null_())};
+      BetweenInclusive_(5.0f, 3.1, 5),
+      BetweenLowerExclusive_(4, 3.0, 5.0),
+      BetweenLowerExclusive_(3, 3, Null_()),
+  };
   TestSerializeAndDeserialize(expressions);
 }
 
 TEST(ExpressionSerializationTest, CaseExpressions) {
   const std::vector<std::shared_ptr<AbstractExpression>> expressions = {
-      Case_(ToExpression(1), ToExpression(2), ToExpression(3))};
+      Case_(ToExpression(1), ToExpression(2), ToExpression(3)),
+  };
   TestSerializeAndDeserialize(expressions);
 }
 
 TEST(ExpressionSerializationTest, CastExpressions) {
-  const std::vector<std::shared_ptr<AbstractExpression>> expressions = {Cast_(ToExpression(6.5f), DataType::kInt),
-                                                                        Cast_(ToExpression(6), DataType::kFloat)};
+  const std::vector<std::shared_ptr<AbstractExpression>> expressions = {
+      Cast_(ToExpression(6.5f), DataType::kInt),
+      Cast_(ToExpression(6), DataType::kFloat),
+  };
   TestSerializeAndDeserialize(expressions);
 }
 
@@ -87,15 +94,22 @@ TEST(ExpressionSerializationTest, ExpressionPointer) {
 
 TEST(ExpressionSerializationTest, ExtractExpressions) {
   const std::vector<std::shared_ptr<AbstractExpression>> expressions = {
-      Extract_(DatetimeComponent::kMonth, "1992-09-30"), Extract_(DatetimeComponent::kYear, Null_()),
-      Extract_(DatetimeComponent::kHour, "1992-09-30"), Extract_(DatetimeComponent::kSecond, "1992-09-30")};
+      Extract_(DatetimeComponent::kMonth, "1992-09-30"),
+      Extract_(DatetimeComponent::kYear, Null_()),
+      Extract_(DatetimeComponent::kHour, "1992-09-30"),
+      Extract_(DatetimeComponent::kSecond, "1992-09-30"),
+  };
   TestSerializeAndDeserialize(expressions);
 }
 
 TEST(ExpressionSerializationTest, InAndListExpressions) {
   const std::vector<std::shared_ptr<AbstractExpression>> expressions = {
-      List_(Null_(), 2, 3, 4), In_(Null_(), List_(Null_())), In_("You", List_("Hello", 1.0, "You", 3.0)),
-      In_(5, List_(1.0, Add_(2.0, 3.0))), NotIn_(Null_(), List_(Null_()))};
+      List_(Null_(), 2, 3, 4),
+      In_(Null_(), List_(Null_())),
+      In_("You", List_("Hello", 1.0, "You", 3.0)),
+      In_(5, List_(1.0, Add_(2.0, 3.0))),
+      NotIn_(Null_(), List_(Null_())),
+  };
   TestSerializeAndDeserialize(expressions);
 }
 
@@ -105,20 +119,29 @@ TEST(ExpressionSerializationTest, IsNullExpressionExpressions) {
 }
 
 TEST(ExpressionSerializationTest, LiteralExpressions) {
-  const std::vector<std::shared_ptr<AbstractExpression>> expressions = {ToExpression(10),    ToExpression(10.0f),
-                                                                        ToExpression(10.0f), ToExpression("10"),
-                                                                        ToExpression(10L),   ToExpression(kNullValue)};
+  const std::vector<std::shared_ptr<AbstractExpression>> expressions = {
+      ToExpression(10),   ToExpression(10.0f), ToExpression(10.0f),
+      ToExpression("10"), ToExpression(10L),   ToExpression(kNullValue),
+  };
   TestSerializeAndDeserialize(expressions);
 }
 
 TEST(ExpressionSerializationTest, LogicalExpressions) {
-  const std::vector<std::shared_ptr<AbstractExpression>> expressions = {And_(1, 1), And_(NullValue(), NullValue()),
-                                                                        Or_(1, 1)};
+  const std::vector<std::shared_ptr<AbstractExpression>> expressions = {
+      And_(1, 1),
+      And_(NullValue(), NullValue()),
+      Or_(1, 1),
+  };
   TestSerializeAndDeserialize(expressions);
 }
 
 TEST(ExpressionSerializationTest, PredicateExpressions) {
-  const std::vector<std::shared_ptr<AbstractExpression>> expressions = {GreaterThan_(5, 2), Equals_(10, 10)};
+  const std::vector<std::shared_ptr<AbstractExpression>> expressions = {
+      GreaterThan_(5, 2),
+      Equals_(10, 10),
+      Like_("Hello", "H%"),
+      NotLike_("Hello", "%x%"),
+  };
   TestSerializeAndDeserialize(expressions);
 }
 
@@ -128,15 +151,22 @@ TEST(ExpressionSerializationTest, PqpColumnExpressions) {
   const auto column_c = std::make_shared<PqpColumnExpression>(2, DataType::kString, false, "c");
 
   const std::vector<std::shared_ptr<AbstractExpression>> expressions = {
-      column_a, column_b, column_c, GreaterThan_(column_b, column_a),
-      In_(Sub_(Mul_(column_a, 2), 2), List_(column_b, 6, Null_(), 0))};
+      column_a,
+      column_b,
+      column_c,
+      GreaterThan_(column_b, column_a),
+      In_(Sub_(Mul_(column_a, 2), 2), List_(column_b, 6, Null_(), 0)),
+  };
   TestSerializeAndDeserialize(expressions);
 }
 
 TEST(ExpressionSerializationTest, UnaryMinusExpressions) {
   const auto column_a = std::make_shared<PqpColumnExpression>(1, DataType::kInt, false, "a");
-  const std::vector<std::shared_ptr<AbstractExpression>> expressions = {UnaryMinus_(2.5), UnaryMinus_(int32_t{-3}),
-                                                                        UnaryMinus_(column_a)};
+  const std::vector<std::shared_ptr<AbstractExpression>> expressions = {
+      UnaryMinus_(2.5),
+      UnaryMinus_(int32_t{-3}),
+      UnaryMinus_(column_a),
+  };
   TestSerializeAndDeserialize(expressions);
 }
 

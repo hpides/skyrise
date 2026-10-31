@@ -57,7 +57,7 @@ arrow::compute::Expression ConvertBinaryPredicateExpressionToArrowExpression(
 
 /**
  * @brief Converts Skyrise's binary in-between expression into the respective Arrow expression. It
- * consists of a lower function representing the lower bound and and upper function representing the
+ * consists of a lower function representing the lower bound and an upper function representing the
  * upper bound of the in-between function.
  *
  * @tparam ArrowLowerFunction The Arrow lower bound binary function type (e.g. arrow::compute::greater)

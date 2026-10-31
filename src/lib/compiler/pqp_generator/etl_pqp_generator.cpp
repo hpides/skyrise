@@ -21,9 +21,9 @@ std::vector<std::shared_ptr<PqpPipeline>> EtlPqpGenerator::GeneratePqp() const {
       std::make_shared<ImportOperatorProxy>(std::vector<ObjectReference>{}, std::vector<ColumnId>{0, 1, 2, 3, 4, 5, 7});
   import_operator->SetIdentity(import_id);
 
-  ObjectReference output_placeholder(kSkyriseTestBucket, "output.csv");
+  const ObjectReference output_placeholder(kSkyriseTestBucket, "output.csv");
   const std::string export_id = "export";
-  const auto export_operator = std::make_shared<ExportOperatorProxy>(output_placeholder, FileFormat::kCsv);
+  const auto export_operator = std::make_shared<ExportOperatorProxy>(output_placeholder, FileFormat::kCsv, false);
   export_operator->SetLeftInput(import_operator);
   export_operator->SetIdentity(export_id);
   size_t object_count = 0;
@@ -57,7 +57,7 @@ std::vector<std::shared_ptr<PqpPipeline>> EtlPqpGenerator::GeneratePqp() const {
                                 shuffle_storage_.identifier + "/" + std::to_string(i) + ".csv");
   }
 
-  auto pipeline = std::make_shared<PqpPipeline>(pipeline_id, export_operator);
+  auto const pipeline = std::make_shared<PqpPipeline>(pipeline_id, export_operator);
   std::string input_id;
   input_id.append(pipeline_id).append("-").append(import_id);
   for (size_t i = 0; i < input_objects.size(); ++i) {

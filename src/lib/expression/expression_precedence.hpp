@@ -18,7 +18,7 @@ enum class ExpressionPrecedence : uint8_t {
   kMultiplicationDivision,
   kAdditionSubtraction,
   kBinaryTernaryPredicate,
-  kLogical
+  kLogical,
 };
 
 }  // namespace skyrise

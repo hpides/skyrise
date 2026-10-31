@@ -291,13 +291,13 @@ StorageError CsvFormatReader::FillBuffer() {
   }
 
   buffer_.resize(configuration_.read_buffer_size);
-  auto buffer_view = source_->Read(chunk_offset_, configuration_.read_buffer_size);
+  auto const buffer_view = source_->Read(chunk_offset_, configuration_.read_buffer_size);
   std::copy_n(buffer_view->Data(), buffer_view->Size(), buffer_.data());
   buffer_.resize(buffer_view->Size());
 
   // If we did not reach the end of the file, we have to back up to avoid having unfinished lines in the buffer.
   if (buffer_.size() == configuration_.read_buffer_size) {
-    auto newline_offset = std::ranges::find(std::ranges::reverse_view(buffer_), '\n');
+    auto const newline_offset = std::ranges::find(std::ranges::reverse_view(buffer_), '\n');
     if (newline_offset != buffer_.rend()) {
       buffer_.resize(buffer_.size() - std::distance(buffer_.rbegin(), newline_offset));
     }

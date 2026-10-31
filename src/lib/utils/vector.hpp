@@ -20,7 +20,7 @@ bool IsSubset(const std::vector<T>& a, const std::vector<T>& b) {
 template <typename T>
 std::vector<std::vector<T>> SplitVectorIntoChunks(const std::vector<T>& elements, size_t chunk_size) {
   std::vector<std::vector<T>> chunks;
-  size_t element_count = elements.size();
+  const size_t element_count = elements.size();
   chunks.reserve((element_count / chunk_size) + 1);
   for (size_t i = 0; i < element_count; i += chunk_size) {
     const auto j = std::min(element_count, i + chunk_size);

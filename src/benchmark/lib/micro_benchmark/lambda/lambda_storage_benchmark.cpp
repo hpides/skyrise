@@ -20,7 +20,7 @@ namespace {
 
 const Aws::String kName = "lambdaStorageBenchmark";
 const Aws::String kFunctionName = "skyriseStorageIoFunction";
-const std::string kContainer = kSkyriseBenchmarkContainer;
+const std::string kBucket = kSkyriseBenchmarkBucket;
 const std::string kObjectPrefix = GetUniqueName(kName) + "/data";
 const std::string kSharedObjectPrefix = kName + "/data";
 const auto kExpectedInvocationResponseTemplate =
@@ -68,12 +68,12 @@ LambdaStorageBenchmark::LambdaStorageBenchmark(
     after_repetition_callbacks.reserve(repetition_count);
 
     for (size_t i = 0; i < repetition_count - 1; ++i) {
-      after_repetition_callbacks.emplace_back([after_repetition_delay_min]() {
+      after_repetition_callbacks.emplace_back([after_repetition_delay_min] {
         std::this_thread::sleep_for(std::chrono::minutes(after_repetition_delay_min));
       });
     }
 
-    after_repetition_callbacks.emplace_back([]() {});
+    after_repetition_callbacks.emplace_back([] {});
 
     for (const auto function_instance_size_mb : function_instance_sizes_mb) {
       for (const auto concurrent_instance_count : concurrent_instance_counts) {
@@ -85,14 +85,21 @@ LambdaStorageBenchmark::LambdaStorageBenchmark(
                 function_instance_size_mb, efs_arn, concurrent_instance_count, repetition_count,
                 after_repetition_callbacks);
             const LambdaStorageBenchmarkParameters parameters{
-                .base_parameters = {.function_instance_size_mb = function_instance_size_mb,
-                                    .concurrent_instance_count = concurrent_instance_count,
-                                    .repetition_count = repetition_count},
-                .storage_parameters = {.object_size_kb = object_size_kb,
-                                       .object_count = object_count,
-                                       .operation_type = operation_type,
-                                       .system_type = storage_type,
-                                       .is_s3_express = enable_s3_eoz}};
+                .base_parameters =
+                    {
+                        .function_instance_size_mb = function_instance_size_mb,
+                        .concurrent_instance_count = concurrent_instance_count,
+                        .repetition_count = repetition_count,
+                    },
+                .storage_parameters =
+                    {
+                        .object_size_kb = object_size_kb,
+                        .object_count = object_count,
+                        .operation_type = operation_type,
+                        .system_type = storage_type,
+                        .is_s3_express = enable_s3_eoz,
+                    },
+            };
 
             configs_.emplace_back(parameters, config);
           }
@@ -122,7 +129,7 @@ std::vector<std::shared_ptr<Aws::IOStream>> LambdaStorageBenchmark::GeneratePayl
             .WithString("operation_type",
                         std::string(magic_enum::enum_name(parameters.storage_parameters.operation_type)))
             .WithString("storage_type", std::string(magic_enum::enum_name(parameters.storage_parameters.system_type)))
-            .WithString("container_name", parameters.storage_parameters.is_s3_express ? kS3ExpressBucket : kContainer)
+            .WithString("container_name", parameters.storage_parameters.is_s3_express ? kS3ExpressBucket : kBucket)
             .WithString("object_prefix",
                         parameters.storage_parameters.is_s3_shared ? kSharedObjectPrefix : kObjectPrefix)
             .WithString("sqs_queue_url", sqs_queue_url);
@@ -146,7 +153,7 @@ LambdaBenchmarkOutput& LambdaStorageBenchmark::AddParameters(LambdaBenchmarkOutp
           .WithStringArgument("storage_type",
                               std::string(magic_enum::enum_name(parameters.storage_parameters.system_type)))
           .WithStringArgument("container_name",
-                              parameters.storage_parameters.is_s3_express ? kS3ExpressBucket : kContainer)
+                              parameters.storage_parameters.is_s3_express ? kS3ExpressBucket : kBucket)
           .WithStringArgument("object_prefix",
                               parameters.storage_parameters.is_s3_shared ? kSharedObjectPrefix : kObjectPrefix));
 }

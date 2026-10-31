@@ -26,8 +26,8 @@ Aws::Utils::Json::JsonValue Ec2BenchmarkOutput::Build() const {
 
   for (size_t i = 0; i < benchmark_repetitions.size(); ++i) {
     const auto& repetition = benchmark_repetitions[i];
-    double warmstart_cost_usd = benchmark_result_->GetRepetitionWarmstartCost(i);
-    double coldstart_cost_usd = benchmark_result_->GetRepetitionColdstartCost(i);
+    const double warmstart_cost_usd = benchmark_result_->GetRepetitionWarmstartCost(i);
+    const double coldstart_cost_usd = benchmark_result_->GetRepetitionColdstartCost(i);
     auto repetition_value = Aws::Utils::Json::JsonValue()
                                 .WithDouble("repetition_duration_ms", repetition.duration_ms.value())
                                 .WithDouble("repetition_ec2_total_cost_usd", warmstart_cost_usd + coldstart_cost_usd)

@@ -13,6 +13,7 @@ class SystemBenchmarkRunner : public AbstractBenchmarkRunner {
   SystemBenchmarkRunner(std::shared_ptr<const Aws::IAM::IAMClient> iam_client,
                         std::shared_ptr<const Aws::Lambda::LambdaClient> lambda_client,
                         std::shared_ptr<const Aws::S3::S3Client> s3_client,
+                        std::shared_ptr<const Aws::SQS::SQSClient> sqs_client,
                         std::shared_ptr<const CostCalculator> cost_calculator, const Aws::String& client_region,
                         const bool metering = true, const bool introspection = true);
 
@@ -27,6 +28,7 @@ class SystemBenchmarkRunner : public AbstractBenchmarkRunner {
   const std::shared_ptr<const Aws::IAM::IAMClient> iam_client_;
   const std::shared_ptr<const Aws::Lambda::LambdaClient> lambda_client_;
   const std::shared_ptr<const Aws::S3::S3Client> s3_client_;
+  const std::shared_ptr<const Aws::SQS::SQSClient> sqs_client_;
   const std::shared_ptr<const CostCalculator> cost_calculator_;
   const Aws::String client_region_;
 
@@ -36,6 +38,9 @@ class SystemBenchmarkRunner : public AbstractBenchmarkRunner {
 
   std::shared_ptr<SystemBenchmarkConfig> typed_config_;
   std::shared_ptr<SystemBenchmarkResult> benchmark_result_;
+
+ private:
+  static constexpr size_t kDefaultWorkerVCPUCount = 4;
 };
 
 }  // namespace skyrise

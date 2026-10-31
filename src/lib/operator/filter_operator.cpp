@@ -56,7 +56,7 @@ std::shared_ptr<const Table> FilterOperator::OnExecute(
   jobs.reserve(chunk_count);
 
   for (ChunkId chunk_id = 0; chunk_id < chunk_count; ++chunk_id) {
-    auto perform_filter = [this, chunk_id, &input_table, &output_mutex, &output_chunks]() {
+    auto const perform_filter = [this, chunk_id, &input_table, &output_mutex, &output_chunks] {
       const auto& input_chunk = input_table->GetChunk(chunk_id);
       const std::shared_ptr<RowIdPositionList> matches = implementation_->FilterChunk(chunk_id);
 
@@ -83,9 +83,18 @@ std::shared_ptr<const Table> FilterOperator::OnExecute(
             segment_values.reserve(matches->size());
 
             const auto input_segment = input_chunk->GetSegment(column_id);
+            // Access typed segment directly to avoid AllTypeVariant overhead per row.
+            const auto typed_segment = std::dynamic_pointer_cast<const ValueSegment<DataType>>(input_segment);
 
-            for (const RowId& match : *matches) {
-              segment_values.push_back(std::get<DataType>((*input_segment)[match.chunk_offset]));
+            if (typed_segment) {
+              const auto& typed_values = typed_segment->Values();
+              for (const RowId& match : *matches) {
+                segment_values.push_back(typed_values[match.chunk_offset]);
+              }
+            } else {
+              for (const RowId& match : *matches) {
+                segment_values.push_back(std::get<DataType>((*input_segment)[match.chunk_offset]));
+              }
             }
 
             output_segments.push_back(std::make_shared<ValueSegment<DataType>>(std::move(segment_values)));
@@ -95,7 +104,7 @@ std::shared_ptr<const Table> FilterOperator::OnExecute(
 
       const auto chunk = std::make_shared<Chunk>(std::move(output_segments));
 
-      const std::lock_guard<std::mutex> lock(output_mutex);
+      const std::scoped_lock<std::mutex> lock(output_mutex);
       output_chunks.push_back(chunk);
     };
 

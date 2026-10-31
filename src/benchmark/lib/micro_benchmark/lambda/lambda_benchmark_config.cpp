@@ -61,7 +61,7 @@ LambdaBenchmarkConfig::LambdaBenchmarkConfig(const Aws::String& function_package
                                    enable_vpc, "", efs_arn);
   }
 
-  auto empty_payload = std::make_shared<Aws::StringStream>();
+  auto const empty_payload = std::make_shared<Aws::StringStream>();
 
   for (size_t i = 0; i < repetition_count_; ++i) {
     std::vector<LambdaInvocationConfig> invocation_configs;
@@ -75,7 +75,8 @@ LambdaBenchmarkConfig::LambdaBenchmarkConfig(const Aws::String& function_package
       invocation_configs.emplace_back(LambdaInvocationConfig{
           .name = function_name,
           .instance_id = function_name_base.str() + "-" + std::to_string(i) + "-" + std::to_string(j),
-          .request_body = empty_payload});
+          .request_body = empty_payload,
+      });
     }
 
     repetition_configs_.emplace_back(invocation_configs);

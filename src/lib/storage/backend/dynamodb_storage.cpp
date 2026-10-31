@@ -30,7 +30,7 @@ ObjectStatus GetObjectStatusFromOutcome(const Aws::DynamoDB::Model::GetItemOutco
       return ObjectStatus(StorageError(StorageErrorType::kNotFound));
     }
 
-    auto extract_required_value = [&item](const std::string& key) -> Aws::DynamoDB::Model::AttributeValue {
+    auto const extract_required_value = [&item](const std::string& key) -> Aws::DynamoDB::Model::AttributeValue {
       const auto potential_match = item.find(key);
       Assert(potential_match != item.end(), "Required key does not exist in item.");
       return potential_match->second;
@@ -45,7 +45,7 @@ ObjectStatus GetObjectStatusFromOutcome(const Aws::DynamoDB::Model::GetItemOutco
   } else {
     return ObjectStatus(GetErrorFromOutcome(outcome));
   }
-};
+}
 
 }  // namespace
 
@@ -213,8 +213,12 @@ const ObjectStatus& DynamoDbObjectReader::GetStatus() {
   if (status_.GetError().IsError()) {
     DynamoDbItem item_key;
     item_key.emplace(kItemIdentifierAttribute, object_id_);
-    const std::vector<std::string> attributes_to_get = {kItemChecksumAttribute, kItemIdentifierAttribute,
-                                                        kItemLastModifiedAttribute, kItemSizeAttribute};
+    const std::vector<std::string> attributes_to_get = {
+        kItemChecksumAttribute,
+        kItemIdentifierAttribute,
+        kItemLastModifiedAttribute,
+        kItemSizeAttribute,
+    };
 
     const auto outcome = GetDynamoDbItem(client_, table_name_, item_key, attributes_to_get, true);
     status_ = GetObjectStatusFromOutcome(outcome);

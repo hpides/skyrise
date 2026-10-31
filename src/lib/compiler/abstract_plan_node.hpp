@@ -20,7 +20,6 @@ template <class NodeType>
 // NOLINTNEXTLINE(cppcoreguidelines-special-member-functions,hicpp-special-member-functions)
 class AbstractPlanNode : public std::enable_shared_from_this<AbstractPlanNode<NodeType>>, private Noncopyable {
  public:
-  AbstractPlanNode() = default;
   // NOLINTNEXTLINE(bugprone-exception-escape)
   virtual ~AbstractPlanNode() {
     Assert(outputs_.empty(), "There are still outputs referencing this node.");
@@ -185,6 +184,9 @@ class AbstractPlanNode : public std::enable_shared_from_this<AbstractPlanNode<No
   std::string comment_;
 
  private:
+  friend NodeType;
+  AbstractPlanNode() = default;
+
   std::shared_ptr<NodeType> left_input_;
   std::shared_ptr<NodeType> right_input_;
   std::vector<std::weak_ptr<NodeType>> outputs_;

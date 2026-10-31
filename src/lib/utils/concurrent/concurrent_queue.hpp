@@ -16,7 +16,7 @@ class ConcurrentQueue {
  public:
   // Returns the number of elements inside the queue.
   size_t Size() const {
-    std::lock_guard<std::mutex> guard(queue_mutex_);
+    std::scoped_lock<std::mutex> guard(queue_mutex_);
 
     return queue_.size();
   }

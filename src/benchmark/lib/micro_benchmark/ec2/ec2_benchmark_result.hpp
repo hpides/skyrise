@@ -35,7 +35,7 @@ struct Ec2BenchmarkRepetitionResult {
   Aws::EC2::Model::InstanceType instance_type;
   std::unordered_map<Aws::String, Ec2BenchmarkInvocationResult> invocation_results;
   std::optional<double> duration_ms;
-  explicit Ec2BenchmarkRepetitionResult(Aws::EC2::Model::InstanceType type) : instance_type(type) {};
+  explicit Ec2BenchmarkRepetitionResult(Aws::EC2::Model::InstanceType type) : instance_type(type) {}
 };
 
 class Ec2BenchmarkResult : public AbstractBenchmarkResult {
@@ -88,8 +88,8 @@ class Ec2BenchmarkResult : public AbstractBenchmarkResult {
   std::optional<double> duration_ms_;
   const Aws::EC2::Model::InstanceType instance_type_;
 
-  std::vector<double> repetition_warmstart_costs_;
-  std::vector<double> repetition_coldstart_costs_;
+  std::vector<long double> repetition_warmstart_costs_;
+  std::vector<long double> repetition_coldstart_costs_;
 };
 
 }  // namespace skyrise

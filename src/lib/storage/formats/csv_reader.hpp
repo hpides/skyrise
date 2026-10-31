@@ -25,7 +25,7 @@ struct CsvFormatReaderOptions {
   std::shared_ptr<TableColumnDefinitions> expected_schema = nullptr;
 
   bool operator==(const CsvFormatReaderOptions& rhs) const {
-    const bool same_schema = [&]() {
+    const bool same_schema = [&] {
       if (expected_schema && rhs.expected_schema) {
         return *expected_schema == *rhs.expected_schema;
       } else {

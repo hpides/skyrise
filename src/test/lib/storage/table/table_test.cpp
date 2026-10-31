@@ -59,8 +59,8 @@ TEST_F(TableTest, GetColumnIdByName) {
 TEST_F(TableTest, EmplaceChunk) {
   EXPECT_EQ(table_->ChunkCount(), 0);
 
-  auto value_segment_integer = std::make_shared<ValueSegment<int>>();
-  auto value_segment_string = std::make_shared<ValueSegment<std::string>>();
+  auto const value_segment_integer = std::make_shared<ValueSegment<int>>();
+  auto const value_segment_string = std::make_shared<ValueSegment<std::string>>();
 
   value_segment_integer->Append(5);
   value_segment_string->Append("five");
@@ -74,8 +74,8 @@ TEST_F(TableTest, EmplaceChunk) {
 TEST_F(TableTest, EmplaceEmptyChunk) {
   EXPECT_EQ(table_->ChunkCount(), 0);
 
-  auto value_segment_integer = std::make_shared<ValueSegment<int>>();
-  auto value_segment_string = std::make_shared<ValueSegment<std::string>>();
+  auto const value_segment_integer = std::make_shared<ValueSegment<int>>();
+  auto const value_segment_string = std::make_shared<ValueSegment<std::string>>();
 
   table_->AppendChunk({value_segment_integer, value_segment_string});
   EXPECT_EQ(table_->ChunkCount(), 1);
@@ -84,8 +84,8 @@ TEST_F(TableTest, EmplaceEmptyChunk) {
 TEST_F(TableTest, RowCount) {
   EXPECT_EQ(table_->ChunkCount(), 0);
 
-  auto value_segment_integer = std::make_shared<ValueSegment<int>>();
-  auto value_segment_string = std::make_shared<ValueSegment<std::string>>();
+  auto const value_segment_integer = std::make_shared<ValueSegment<int>>();
+  auto const value_segment_string = std::make_shared<ValueSegment<std::string>>();
 
   const size_t expected_row_count = 10;
   for (size_t i = 0; i < expected_row_count; ++i) {
@@ -125,12 +125,12 @@ TEST_F(TableTest, MemoryUsageEstimation) {
   column_definitions.emplace_back("column_1", DataType::kString, true);
   column_definitions.emplace_back("column_2", DataType::kString, true);
 
-  auto table = std::make_shared<Table>(column_definitions);
+  auto const table = std::make_shared<Table>(column_definitions);
 
   const auto empty_memory_usage = table->MemoryUsageBytes();
 
-  auto vs_str_one = std::make_shared<ValueSegment<std::string>>();
-  auto vs_str_two = std::make_shared<ValueSegment<std::string>>();
+  auto const vs_str_one = std::make_shared<ValueSegment<std::string>>();
+  auto const vs_str_two = std::make_shared<ValueSegment<std::string>>();
 
   vs_str_one->Append("Hello");
   vs_str_two->Append("Hello");
@@ -151,7 +151,7 @@ TEST_F(TableTest, AppendToChunksVectorConncurrently) {
 
   std::vector<std::thread> threads(10);
   for (auto& thread : threads) {
-    thread = std::thread([&, this]() { table_->AppendChunk({value_segment_integer, value_segment_string}); });
+    thread = std::thread([&, this] { table_->AppendChunk({value_segment_integer, value_segment_string}); });
   }
 
   for (auto& thread : threads) {

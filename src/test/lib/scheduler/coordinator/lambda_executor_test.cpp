@@ -16,32 +16,40 @@ namespace skyrise {
 /**
  * This test only covers the scheduling of Lambda-based workers and not result correctness.
  */
-class LambdaExecutorTest : public ::testing::Test {
- public:
+class AwsLambdaExecutorTest : public ::testing::Test {
+ protected:
   void SetUp() override {
     client_ = std::make_shared<CoordinatorClient>();
     worker_function_name_ = GetUniqueName(kWorkerFunctionName);
     const size_t vcpus_per_function_count = 5;
 
-    UploadFunctions(
-        client_->GetIamClient(), client_->GetLambdaClient(),
-        std::vector<FunctionConfig>{{GetFunctionZipFilePath(kWorkerBinaryName), worker_function_name_,
-                                     static_cast<size_t>(vcpus_per_function_count * kLambdaVcpuEquivalentMemorySizeMb),
-                                     true, false}},
-        false);
+    UploadFunctions(client_->GetIamClient(), client_->GetLambdaClient(),
+                    std::vector<FunctionConfig>{
+                        {
+                            GetFunctionZipFilePath(kWorkerBinaryName),
+                            worker_function_name_,
+                            static_cast<size_t>(vcpus_per_function_count * kLambdaVcpuEquivalentMemorySizeMb),
+                            true,
+                            false,
+                        },
+                    },
+                    false, client_->GetSqsClient());
 
     executor_ = std::make_shared<LambdaExecutor>(client_, worker_function_name_);
     results_.clear();
   }
 
-  void TearDown() override { DeleteFunction(client_->GetLambdaClient(), worker_function_name_); }
+  void TearDown() override {
+    if (client_) {
+      DeleteFunction(client_->GetLambdaClient(), worker_function_name_, client_->GetSqsClient());
+    }
+  }
 
- protected:
   void WaitForResults(size_t result_count) {
     const auto result_polling_start = std::chrono::system_clock::now();
     while (true) {
       {
-        std::lock_guard<std::mutex> lock(this->result_mutex_);
+        const std::scoped_lock<std::mutex> lock(this->result_mutex_);
         if (result_count == results_.size()) {
           break;
         }
@@ -61,8 +69,8 @@ class LambdaExecutorTest : public ::testing::Test {
   std::vector<std::shared_ptr<PqpPipelineFragmentExecutionResult>> results_;
 };
 
-TEST_F(LambdaExecutorTest, DirectInvocation) {
-  const std::string output_prefix = GetUniqueName("LambdaExecutorTest.DirectInvocation");
+TEST_F(AwsLambdaExecutorTest, DirectInvocation) {
+  const std::string output_prefix = GetUniqueName("AwsLambdaExecutorTest.DirectInvocation");
   const auto compiler_config =
       EtlPqpGeneratorConfig(CompilerName::kEtl, QueryId::kEtlCopyTpchOrders, ScaleFactor::kSf100,
                             ObjectReference(kSkyriseTestBucket, output_prefix));
@@ -70,7 +78,7 @@ TEST_F(LambdaExecutorTest, DirectInvocation) {
   const auto copy_pqp = compiler->GeneratePqp();
 
   executor_->Execute(copy_pqp.front(), [this](std::shared_ptr<PqpPipelineFragmentExecutionResult> result) {
-    std::lock_guard<std::mutex> lock(this->result_mutex_);
+    const std::scoped_lock<std::mutex> lock(this->result_mutex_);
     results_.push_back(std::move(result));
   });
 
@@ -80,8 +88,8 @@ TEST_F(LambdaExecutorTest, DirectInvocation) {
   EXPECT_EQ(results_.size(), fragment_count);
 }
 
-TEST_F(LambdaExecutorTest, RecursiveInvocation) {
-  const std::string output_prefix = GetUniqueName("LambdaExecutorTest.RecursiveInvocation");
+TEST_F(AwsLambdaExecutorTest, RecursiveInvocation) {
+  const std::string output_prefix = GetUniqueName("AwsLambdaExecutorTest.RecursiveInvocation");
   const auto compiler_config =
       EtlPqpGeneratorConfig(CompilerName::kEtl, QueryId::kEtlCopyTpchOrders, ScaleFactor::kSf1000,
                             ObjectReference(kSkyriseTestBucket, output_prefix));
@@ -89,7 +97,7 @@ TEST_F(LambdaExecutorTest, RecursiveInvocation) {
   const auto copy_pqp = compiler->GeneratePqp();
 
   executor_->Execute(copy_pqp.front(), [this](std::shared_ptr<PqpPipelineFragmentExecutionResult> result) {
-    std::lock_guard<std::mutex> lock(this->result_mutex_);
+    const std::scoped_lock<std::mutex> lock(this->result_mutex_);
     results_.push_back(std::move(result));
   });
 

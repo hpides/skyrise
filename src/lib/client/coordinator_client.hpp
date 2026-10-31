@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <mutex>
 
 #include <aws/core/Aws.h>
 #include <aws/core/Region.h>
@@ -26,9 +27,9 @@ class CoordinatorClient : public BaseClient {
  public:
   CoordinatorClient();
   CoordinatorClient(const CoordinatorClient&) = delete;
-  CoordinatorClient(CoordinatorClient&&) = default;
+  CoordinatorClient(CoordinatorClient&&) = delete;
   const CoordinatorClient& operator=(const CoordinatorClient&) = delete;
-  CoordinatorClient& operator=(CoordinatorClient&&) = default;
+  CoordinatorClient& operator=(CoordinatorClient&&) = delete;
 
   ~CoordinatorClient() = default;
 
@@ -39,17 +40,27 @@ class CoordinatorClient : public BaseClient {
   std::shared_ptr<const Aws::Pricing::PricingClient> GetPricingClient() const;
   std::shared_ptr<const Aws::SSM::SSMClient> GetSsmClient() const;
   std::shared_ptr<const Aws::XRay::XRayClient> GetXRayClient() const;
-  std::shared_ptr<Aws::S3::S3Client> GetMutableS3Client();
 
  private:
-  std::shared_ptr<const Aws::CloudWatch::CloudWatchClient> cloudwatch_client_;
-  std::shared_ptr<const Aws::EC2::EC2Client> ec2_client_;
-  std::shared_ptr<const Aws::Glue::GlueClient> glue_client_;
-  std::shared_ptr<const Aws::IAM::IAMClient> iam_client_;
-  std::shared_ptr<const Aws::Pricing::PricingClient> pricing_client_;
-  std::shared_ptr<const Aws::SSM::SSMClient> ssm_client_;
-  std::shared_ptr<const Aws::XRay::XRayClient> xray_client_;
-  std::shared_ptr<Aws::S3::S3Client> mutable_s3_client_;
+  // Clients are lazy-initialized on first access to avoid constructing unused AWS clients.
+  // Each client is guarded by its own mutex to allow concurrent first-access from different callers.
+  mutable std::mutex cloudwatch_mutex_;
+  mutable std::shared_ptr<const Aws::CloudWatch::CloudWatchClient> cloudwatch_client_;
+  mutable std::mutex ec2_mutex_;
+  mutable std::shared_ptr<const Aws::EC2::EC2Client> ec2_client_;
+  mutable std::mutex glue_mutex_;
+  mutable std::shared_ptr<const Aws::Glue::GlueClient> glue_client_;
+  mutable std::mutex iam_mutex_;
+  mutable std::shared_ptr<const Aws::IAM::IAMClient> iam_client_;
+  mutable std::mutex pricing_mutex_;
+  mutable std::shared_ptr<const Aws::Pricing::PricingClient> pricing_client_;
+  mutable std::mutex ssm_mutex_;
+  mutable std::shared_ptr<const Aws::SSM::SSMClient> ssm_client_;
+  mutable std::mutex xray_mutex_;
+  mutable std::shared_ptr<const Aws::XRay::XRayClient> xray_client_;
+
+  std::shared_ptr<Aws::Auth::EnvironmentAWSCredentialsProvider> credentials_provider_;
+  Aws::Client::ClientConfiguration client_configuration_;
 
   inline static const Aws::String kPricingEndpoint = Aws::Region::US_EAST_1;
 };

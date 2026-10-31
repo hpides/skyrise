@@ -77,12 +77,12 @@ class AbstractFormatWriterFactory {
 template <typename Formatter>
 class FormatterFactory : public AbstractFormatWriterFactory {
  public:
-  explicit FormatterFactory(const typename Formatter::Configuration& config) : config_(config) {}
+  explicit FormatterFactory(const Formatter::Configuration& config) : config_(config) {}
 
   std::unique_ptr<AbstractFormatWriter> Get() override { return std::make_unique<Formatter>(config_); }
 
  private:
-  typename Formatter::Configuration config_;
+  Formatter::Configuration config_;
 };
 
 }  // namespace skyrise

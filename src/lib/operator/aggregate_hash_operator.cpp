@@ -58,7 +58,7 @@ typename Results::reference GetOrAddResult(CacheResultIds /*cache_result_ids*/, 
     // As described above, we may store the index into the results vector in the AggregateKey. If the AggregateKey
     // contains multiple entries, we use the first one. As such, we store a (non-owning, raw) pointer to either the only
     // or the first entry in first_key_entry. We need a raw pointer as a reference cannot be null or reset.
-    skyrise::AggregateKeyEntry* first_key_entry = nullptr;
+    skyrise::AggregateKeyEntry* first_key_entry = nullptr;  // NOLINT(misc-const-correctness)
     if constexpr (std::is_same_v<AggregateKey, skyrise::AggregateKeyEntry>) {
       first_key_entry = &key;
     } else {
@@ -300,12 +300,11 @@ template <typename SortColumnDataType>
 void Sort(const skyrise::SortColumnDefinition& definition,
           std::vector<std::pair<skyrise::RowId, SortColumnDataType>>& row_id_value_pairs) {
   const auto sort = [&](auto comparator) {
-    std::stable_sort(
-        row_id_value_pairs.begin(), row_id_value_pairs.end(),
-        // NOLINTNEXTLINE(performance-unnecessary-value-param)
-        [&comparator](std::pair<skyrise::RowId, SortColumnDataType> a,
-                      // NOLINTNEXTLINE(performance-unnecessary-value-param)
-                      std::pair<skyrise::RowId, SortColumnDataType> b) { return comparator(a.second, b.second); });
+    std::stable_sort(row_id_value_pairs.begin(), row_id_value_pairs.end(),
+                     [&comparator](const std::pair<skyrise::RowId, SortColumnDataType>& a,
+                                   const std::pair<skyrise::RowId, SortColumnDataType>& b) {
+                       return comparator(a.second, b.second);
+                     });
   };
 
   if (definition.sort_mode == skyrise::SortMode::kAscending) {
@@ -487,7 +486,8 @@ __attribute__((hot)) void AggregateHashOperator::AggregateSegment(ChunkId chunk_
                                                                   KeysPerChunk<AggregateKey>& keys_per_chunk) {
   using AggregateType = typename AggregateTraits<ColumnDataType, AggregateFunction>::AggregateType;
 
-  auto aggregator = AggregateFunctionBuilder<ColumnDataType, AggregateType, AggregateFunction>().GetAggregateFunction();
+  auto const aggregator =
+      AggregateFunctionBuilder<ColumnDataType, AggregateType, AggregateFunction>().GetAggregateFunction();
 
   auto& context = *std::static_pointer_cast<AggregateContext<ColumnDataType, AggregateFunction, AggregateKey>>(
       contexts_per_column_[column_index]);
@@ -590,7 +590,7 @@ KeysPerChunk<AggregateKey> AggregateHashOperator::PartitionByGroupByKeys(
 
     for (size_t group_by_column_index = 0; group_by_column_index < group_by_column_ids_.size();
          ++group_by_column_index) {
-      const auto perform_partitioning = [&input_table, group_by_column_index, &keys_per_chunk, chunk_count, this]() {
+      const auto perform_partitioning = [&input_table, group_by_column_index, &keys_per_chunk, chunk_count, this] {
         const ColumnId group_by_column_id = group_by_column_ids_.at(group_by_column_index);
         const DataType data_type = input_table->ColumnDataType(group_by_column_id);
         // NOLINTNEXTLINE(performance-unnecessary-value-param)
@@ -602,8 +602,9 @@ KeysPerChunk<AggregateKey> AggregateHashOperator::PartitionByGroupByKeys(
             // AggregateKeyEntry.
 
             // Track the minimum and maximum key for the immediate key optimization.
+            // NOLINTNEXTLINE(misc-const-correctness)
             AggregateKeyEntry min_key = std::numeric_limits<AggregateKeyEntry>::max();
-            AggregateKeyEntry max_key = 0;
+            AggregateKeyEntry max_key = 0;  // NOLINT(misc-const-correctness)
 
             for (ChunkId chunk_id = 0; chunk_id < chunk_count; ++chunk_id) {
               const auto input_chunk = input_table->GetChunk(chunk_id);
@@ -781,7 +782,8 @@ KeysPerChunk<AggregateKey> AggregateHashOperator::PartitionByGroupByKeys(
                   if (partition_id == std::numeric_limits<AggregateKeyEntry>::max()) {
                     // Could not take the shortcut above, either because we don't have a string or because it is too
                     // long.
-                    auto inserted = id_map.try_emplace(std::get<ColumnDataType>((*abstract_segment)[j]), id_counter);
+                    auto const inserted =
+                        id_map.try_emplace(std::get<ColumnDataType>((*abstract_segment)[j]), id_counter);
 
                     partition_id = inserted.first->second;
 
@@ -855,7 +857,7 @@ void AggregateHashOperator::Aggregate(const std::shared_ptr<OperatorExecutionCon
     // This is important later on, when we write the group keys into the table.
     // The template parameters (int32_t, AggregateFunction::kMin) do not matter, as we do not calculate an aggregate
     // anyway.
-    auto context =
+    auto const context =
         std::make_shared<AggregateContext<int32_t, AggregateFunction::kMin, AggregateKey>>(expected_result_size_);
 
     contexts_per_column_.push_back(context);
@@ -875,7 +877,7 @@ void AggregateHashOperator::Aggregate(const std::shared_ptr<OperatorExecutionCon
       Assert(aggregate->GetAggregateFunction() == AggregateFunction::kCount,
              "Only COUNT may have an invalid ColumnId.");
       // SELECT COUNT(*) - we know the template arguments, so we don't need a visitor.
-      auto context = std::make_shared<AggregateContext<CountColumnType, AggregateFunction::kCount, AggregateKey>>(
+      auto const context = std::make_shared<AggregateContext<CountColumnType, AggregateFunction::kCount, AggregateKey>>(
           expected_result_size_);
 
       contexts_per_column_[i] = context;
@@ -904,7 +906,7 @@ void AggregateHashOperator::Aggregate(const std::shared_ptr<OperatorExecutionCon
       // As the grouping happens as part of the aggregation but no aggregate function exists, we use
       // the AggregateFunction::kMin as a fake aggregate function whose result will be discarded. From here on, the
       // steps are the same as they are for a regular grouped aggregate.
-      auto context =
+      auto const context =
           std::static_pointer_cast<AggregateContext<DistinctColumnType, AggregateFunction::kMin, AggregateKey>>(
               contexts_per_column_[0]);
 
@@ -944,11 +946,10 @@ void AggregateHashOperator::Aggregate(const std::shared_ptr<OperatorExecutionCon
         if (input_column_id == kInvalidColumnId) {
           Assert(aggregate->GetAggregateFunction() == AggregateFunction::kCount,
                  "Only COUNT may have an invalid ColumnId.");
-          auto context =
+          auto const context =
               std::static_pointer_cast<AggregateContext<CountColumnType, AggregateFunction::kCount, AggregateKey>>(
                   contexts_per_column_[aggregate_index]);
 
-          auto& result_ids = *context->result_ids_;
           auto& results = context->results_;
 
           if constexpr (std::is_same_v<AggregateKey, EmptyAggregateKey>) {
@@ -961,6 +962,8 @@ void AggregateHashOperator::Aggregate(const std::shared_ptr<OperatorExecutionCon
             // not kNullRowId.
             results.front().row_id = RowId{.chunk_id = 0, .chunk_offset = 0};
           } else {
+            auto& result_ids = *context->result_ids_;
+
             // Count occurrences for each GROUP BY key. If we have more than one aggregate function (and thus more than
             // one context), it makes sense to cache the results indexes, see GetOrAddResult for details.
             if (contexts_per_column_.size() > 1 || use_immediate_key_shortcut_) {
@@ -1067,7 +1070,7 @@ std::shared_ptr<const Table> AggregateHashOperator::OnExecute(
   // is rewritten to group only on c_custkey and collect c_name as an ANY pseudo-aggregate.
   // Otherwise, it is called by the first call to WriteAggregateOutputFactory.
   if (!has_aggregate_functions_) {
-    auto context = std::static_pointer_cast<AggregateResultContext<DistinctColumnType, AggregateFunction::kMin>>(
+    auto const context = std::static_pointer_cast<AggregateResultContext<DistinctColumnType, AggregateFunction::kMin>>(
         contexts_per_column_[0]);
     auto position_list = RowIdPositionList();
     position_list.reserve(context->results_.size());
@@ -1157,7 +1160,7 @@ void AggregateHashOperator::WriteGroupByOutput(RowIdPositionList& position_list)
       for (const auto& row_id : position_list) {
         const std::shared_ptr<AbstractSegment> segment =
             input_table->GetChunk(row_id.chunk_id)->GetSegment(input_column_id);
-        auto value_segment = std::dynamic_pointer_cast<ValueSegment<ColumnDataType>>(segment);
+        const auto value_segment = std::dynamic_pointer_cast<ValueSegment<ColumnDataType>>(segment);
 
         std::optional<ColumnDataType> optional_value = value_segment->GetTypedValue(row_id.chunk_offset);
 
@@ -1219,7 +1222,8 @@ void AggregateHashOperator::WriteAggregateOutputFactory(ColumnDataType /*type*/,
 template <typename ColumnDataType, AggregateFunction AggregateFunction>
 void AggregateHashOperator::WriteAggregateOutput(ColumnId aggregate_index) {
   // Retrieve type information from the aggregation traits.
-  typename AggregateTraits<ColumnDataType, AggregateFunction>::AggregateType aggregate_type;
+  // NOLINTNEXTLINE(misc-const-correctness)
+  typename AggregateTraits<ColumnDataType, AggregateFunction>::AggregateType aggregate_type{};
   auto aggregate_data_type = AggregateTraits<ColumnDataType, AggregateFunction>::kAggregateDataType;
 
   const auto& aggregate = aggregates_[aggregate_index];
@@ -1233,10 +1237,10 @@ void AggregateHashOperator::WriteAggregateOutput(ColumnId aggregate_index) {
     aggregate_data_type = LeftInputTable()->ColumnDataType(input_column_id);
   }
 
-  auto context = std::static_pointer_cast<AggregateResultContext<ColumnDataType, AggregateFunction>>(
+  auto const context = std::static_pointer_cast<AggregateResultContext<ColumnDataType, AggregateFunction>>(
       contexts_per_column_[aggregate_index]);
 
-  auto& results = context->results_;
+  auto const& results = context->results_;
 
   // Before writing the first aggregate column, write all GROUP BY keys into the respective columns.
   if (aggregate_index == 0) {

@@ -26,10 +26,15 @@ Ec2StartupBenchmark::Ec2StartupBenchmark(const std::vector<Ec2InstanceType>& ins
     for (const auto concurrent_instance_count : concurrent_instance_counts) {
       benchmark_configs_.emplace_back(
           std::make_shared<Ec2BenchmarkConfig>(instance_type, concurrent_instance_count, repetition_count, warmup_type),
-          Ec2StartupBenchmarkParameters{.base_parameters = {.instance_type = instance_type,
-                                                            .concurrent_instance_count = concurrent_instance_count,
-                                                            .repetition_count = repetition_count},
-                                        .warmup_type = warmup_type});
+          Ec2StartupBenchmarkParameters{
+              .base_parameters =
+                  {
+                      .instance_type = instance_type,
+                      .concurrent_instance_count = concurrent_instance_count,
+                      .repetition_count = repetition_count,
+                  },
+              .warmup_type = warmup_type,
+          });
     }
   }
 }
@@ -69,7 +74,7 @@ Aws::Utils::Json::JsonValue Ec2StartupBenchmark::GenerateResultOutput(
         }
 
         const BenchmarkResultAggregate coldstart_latency_aggregate(coldstart_latencies, 0);
-        auto metrics =
+        auto const metrics =
             Aws::Utils::Json::JsonValue()
                 .WithDouble("coldstart_latency_ms_average", coldstart_latency_aggregate.GetAverage())
                 .WithDouble("coldstart_latency_ms_minimum", coldstart_latency_aggregate.GetMinimum())
@@ -97,7 +102,7 @@ Aws::Utils::Json::JsonValue Ec2StartupBenchmark::GenerateResultOutput(
 
       const BenchmarkResultAggregate stop_latency_aggregate(stop_latencies, 0);
       const BenchmarkResultAggregate warmstart_latency_aggregate(warmstart_latencies, 0);
-      auto metrics =
+      auto const metrics =
           Aws::Utils::Json::JsonValue()
               .WithDouble("stop_latency_ms_average", stop_latency_aggregate.GetAverage())
               .WithDouble("stop_latency_ms_minimum", stop_latency_aggregate.GetMinimum())
@@ -129,7 +134,7 @@ Aws::Utils::Json::JsonValue Ec2StartupBenchmark::GenerateResultOutput(
     }
 
     const BenchmarkResultAggregate termination_latency_aggregate(termination_latencies, 0);
-    auto metrics =
+    auto const metrics =
         Aws::Utils::Json::JsonValue()
             .WithDouble("termination_latency_ms_average", termination_latency_aggregate.GetAverage())
             .WithDouble("termination_latency_ms_minimum", termination_latency_aggregate.GetMinimum())

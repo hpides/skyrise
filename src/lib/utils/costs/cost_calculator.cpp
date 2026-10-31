@@ -18,7 +18,10 @@ long double CostCalculator::CalculateCostLambda(const size_t compute_duration_ms
   const long double duration_cost =
       price_gb_second * MBToGB(function_instance_size_mb) * (compute_duration_ms / 1000.0L);
 
-  return duration_cost + pricing->price_request;
+  // Compute cost only. The per-invocation request fee is charged separately via CalculateCostLambdaRequests so it is
+  // counted exactly once per invocation; callers that price a single invocation must add
+  // CalculateCostLambdaRequests(1).
+  return duration_cost;
 }
 
 long double CostCalculator::CalculateCostLambdaProvisionedConcurrency(const size_t provisioning_duration_ms,
@@ -43,9 +46,14 @@ long double CostCalculator::CalculateCostLambdaProvisionedConcurrencyRounded(
   return cost;
 }
 
+long double CostCalculator::CalculateCostLambdaRequests(const size_t request_count) const {
+  const auto& pricing = pricing_.GetLambdaPricing();
+  return request_count * pricing->price_request;
+}
+
 long double CostCalculator::CalculateCostS3StorageMonthly(const size_t used_storage_bytes, const size_t hours) const {
   const auto& pricing = pricing_.GetS3Pricing();
-  const long double gb_months = ByteToGB(used_storage_bytes) * (hours / 24.0L / 30.0L);
+  const long double gb_months = ByteToGB(used_storage_bytes) * (hours / 730.0L);
   const long double storage_cost = pricing->price_storage_gb_months * gb_months;
 
   return storage_cost;
@@ -67,7 +75,9 @@ long double CostCalculator::CalculateCostS3Select(const size_t returned_bytes, c
   return returned_bytes_cost + scanned_bytes_cost;
 }
 
-double CostCalculator::RoundTo(double value, double precision) { return std::round(value / precision) * precision; }
+long double CostCalculator::RoundTo(long double value, long double precision) {
+  return std::round(value / precision) * precision;
+}
 
 long double CostCalculator::CalculateCostXray(const size_t stored_functions, const size_t scanned_functions,
                                               const size_t accessed_functions) const {
@@ -85,8 +95,14 @@ long double CostCalculator::CalculateCostEc2(const size_t compute_duration_ms,
   const long double price_per_minute = pricing->price_per_hour / 60;  // Fixed price.
   const long double price_per_second = price_per_minute / 60;
 
-  return compute_duration_ms <= 60000 ? price_per_minute
-                                      : price_per_second * std::ceil(((long double)compute_duration_ms / 1000.0L));
+  return compute_duration_ms <= 60000
+             ? price_per_minute
+             : price_per_second * std::ceil((static_cast<long double>(compute_duration_ms) / 1000.0L));
+}
+
+long double CostCalculator::CalculateCostSQSRequests(const size_t standard_requests_count) const {
+  const auto& pricing = pricing_.GetSqsPricing();
+  return standard_requests_count * pricing->price_standard_requests;
 }
 
 }  // namespace skyrise

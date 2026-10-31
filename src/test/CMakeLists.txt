@@ -8,6 +8,7 @@ include_directories(
 # Sources
 set(
     TEST_SOURCES
+    benchmark/bin/benchmark_executable_test.cpp
     benchmark/lib/benchmark_result_aggregate_test.cpp
     benchmark/lib/micro_benchmark/ec2/ec2_benchmark_config_test.cpp
     benchmark/lib/micro_benchmark/ec2/ec2_benchmark_result_test.cpp
@@ -15,7 +16,10 @@ set(
     benchmark/lib/micro_benchmark/lambda/lambda_benchmark_result_test.cpp
     benchmark/lib/micro_benchmark/lambda/lambda_benchmark_runner_test.cpp
     benchmark/lib/micro_benchmark/micro_benchmark_test.cpp
+    benchmark/lib/micro_benchmark/micro_benchmark_utils_test.cpp
+    benchmark/lib/system_benchmark/system_benchmark_runner_test.cpp
     benchmark/lib/system_benchmark/system_benchmark_test.cpp
+    benchmark/lib/system_benchmark/system_benchmark_utils_test.cpp
 
     lib/compiler/compilation_context_test.cpp
     lib/compiler/physical_query_plan/operator_proxy/aggregate_operator_proxy_test.cpp
@@ -37,9 +41,17 @@ set(
     lib/compiler/physical_query_plan/pqp_serialization_test.cpp
     lib/compiler/physical_query_plan/pqp_utils_test.cpp
     lib/compiler/pqp_generator/pqp_generator_test.cpp
+    lib/compiler/pqp_generator/tpch_pqp_generator_test.cpp
+    lib/compiler/pqp_generator/utils/pipeline_generator_test.cpp
 
     lib/expression/expression_evaluator_to_result_test.cpp
     lib/expression/expression_serialization_test.cpp
+    lib/expression/like_matcher_test.cpp
+
+    lib/function/function_utils_test.cpp
+    lib/function/worker_invocation_test.cpp
+
+    lib/metering/request_tracker_test.cpp
 
     lib/metadata/schema/glue_catalog_test.cpp
     lib/metadata/schema/glue_utils_test.cpp
@@ -53,21 +65,29 @@ set(
     lib/monitoring/monitoring_test_utils.cpp
     lib/monitoring/monitoring_test_utils.hpp
 
+    lib/operator/abstract_operator_test.cpp
     lib/operator/aggregate_operator_test.cpp
     lib/operator/alias_operator_test.cpp
     lib/operator/export_operator_test.cpp
     lib/operator/filter_operator_test.cpp
     lib/operator/hash_join_operator_test.cpp
+    lib/operator/join_helper/join_output_materialization_test.cpp
     lib/operator/import_operator_test.cpp
+    lib/operator/limit_operator_test.cpp
     lib/operator/partition_operator_test.cpp
     lib/operator/projection_operator_test.cpp
     lib/operator/sort_operator_test.cpp
+    lib/operator/sorted_merge_join_operator_test.cpp
 
     lib/scheduler/coordinator/lambda_executor_test.cpp
     lib/scheduler/coordinator/mock_executor.hpp
     lib/scheduler/coordinator/mock_executor.cpp
     lib/scheduler/coordinator/pqp_pipeline_scheduler_test.cpp
-    
+    lib/scheduler/coordinator/sqs_failure_relay_test.cpp
+    lib/scheduler/coordinator/sqs_response_collector_test.cpp
+    lib/scheduler/coordinator/sqs_worker_tracker_test.cpp
+
+    lib/scheduler/worker/abstract_task_test.cpp
     lib/scheduler/worker/fragment_scheduler_test.cpp
 
     lib/serialization/schema_serialization_test.cpp
@@ -80,11 +100,13 @@ set(
     lib/storage/backend/mock_storage.hpp
     lib/storage/backend/s3_provider.hpp
     lib/storage/backend/s3_test.cpp
+    lib/storage/backend/s3_utils_test.cpp
     lib/storage/backend/storage_test.cpp
     lib/storage/backend/stream_test.cpp
         lib/storage/backend/test_storage.cpp
         lib/storage/backend/test_storage.hpp
     lib/storage/formats/csv_reader_test.cpp
+    lib/storage/formats/parquet_producer_metadata_test.cpp
     lib/storage/formats/csv_writer_test.cpp
     lib/storage/formats/format_reader_test.cpp
     lib/storage/formats/mock_chunk_reader.cpp
@@ -96,6 +118,7 @@ set(
     lib/storage/formats/parquet_writer_test.cpp
     lib/storage/formats/parquet_expression_test.cpp
     lib/storage/io_handle/byte_buffer_test.cpp
+    lib/storage/io_handle/input_handler_test.cpp
     lib/storage/io_handle/mock_object_buffer.cpp
     lib/storage/io_handle/mock_object_buffer.hpp
     lib/storage/io_handle/object_buffer_test.cpp
@@ -113,14 +136,18 @@ set(
     lib/testing/check_table_equal_test.cpp
     lib/testing/load_table.hpp
     lib/testing/load_table_test.cpp
+    lib/testing/mock_cost_calculator.hpp
     lib/testing/testing_assert.hpp
 
     lib/tool/function_upload_tool_test.cpp
     lib/tool/tool_config_test.cpp
 
+    lib/types_test.cpp
+
     lib/utils/compression_test.cpp
     lib/utils/costs/cost_calculator_test.cpp
     lib/utils/costs/pricing_test.cpp
+    lib/utils/filesystem_test.cpp
     lib/utils/profiling/function_host_information_test.cpp
     lib/utils/signal_handler_test.cpp
     lib/utils/string_test.cpp
@@ -143,7 +170,13 @@ add_definitions(
 
 add_executable(skyriseTest ${TEST_SOURCES})
 
-target_link_libraries(skyriseTest skyriseBenchmark skyriseCoordinator skyriseWorker ${TEST_LIBRARIES})
+target_link_libraries(skyriseTest skyriseBenchmarkExecutable skyriseCoordinator skyriseWorker ${TEST_LIBRARIES})
+
+# Keep the default CTest run local; AWS integration tests are invoked explicitly via run_tests.sh --aws.
+add_test(NAME skyriseUnitTests COMMAND skyriseTest --gtest_filter=-Aws*)
+set_tests_properties(skyriseUnitTests PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+    ENVIRONMENT "AWS_EC2_METADATA_DISABLED=true")
 
 # Copy test files that are used in unit tests
 add_custom_command(

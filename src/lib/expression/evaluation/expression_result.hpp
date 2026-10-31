@@ -107,9 +107,9 @@ class ExpressionResult : public BaseExpressionResult {
 
   size_t Size() const { return values_.size(); }
 
-  std::vector<T> GetValues() const { return values_; }
+  const std::vector<T>& GetValues() const { return values_; }
 
-  std::vector<bool> GetNulls() const { return nulls_; }
+  const std::vector<bool>& GetNulls() const { return nulls_; }
 
  protected:
   std::vector<T> values_;

@@ -11,7 +11,7 @@ namespace skyrise {
 
 class OrcFormatReaderTest : public ::testing::Test {
  protected:
-  void SetUp() override { test_storage_ = std::make_shared<TestStorage>(); };
+  void SetUp() override { test_storage_ = std::make_shared<TestStorage>(); }
 
   std::shared_ptr<TestStorage> test_storage_;
 };
@@ -19,7 +19,8 @@ class OrcFormatReaderTest : public ::testing::Test {
 TEST_F(OrcFormatReaderTest, ReadAllPartitions) {
   const OrcFormatReaderOptions orc_options;
 
-  auto orc_reader = BuildFormatReader<OrcFormatReader>(test_storage_, "orc/partitioned_int_string.orc", orc_options);
+  auto const orc_reader =
+      BuildFormatReader<OrcFormatReader>(test_storage_, "orc/partitioned_int_string.orc", orc_options);
 
   const auto chunk = orc_reader->Next();
   EXPECT_EQ(50, chunk->GetSegment(ColumnId(0))->Size());

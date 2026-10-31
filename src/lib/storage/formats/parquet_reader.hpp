@@ -48,6 +48,7 @@ struct ParquetFormatReaderOptions {
   std::optional<std::vector<int32_t>> row_group_ids = std::nullopt;
   std::optional<arrow::compute::Expression> arrow_expression = std::nullopt;
   std::optional<std::shared_ptr<AbstractPredicateExpression>> skyrise_expression = std::nullopt;
+  std::shared_ptr<parquet::FileMetaData> file_metadata = nullptr;
 };
 
 class ParquetFormatReader : public AbstractChunkReader {

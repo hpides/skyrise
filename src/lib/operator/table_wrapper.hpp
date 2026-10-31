@@ -5,14 +5,6 @@
 
 #include "abstract_operator.hpp"
 
-// NOLINTNEXTLINE(cert-dcl59-cpp,fuchsia-header-anon-namespaces,google-build-namespaces)
-namespace {
-
-// NOLINTNEXTLINE(misc-definitions-in-headers)
-const std::string kName = "TableWrapper";
-
-}  // namespace
-
 namespace skyrise {
 
 /**
@@ -23,7 +15,10 @@ class TableWrapper : public AbstractOperator {
   explicit TableWrapper(std::shared_ptr<const Table> table)
       : AbstractOperator(OperatorType::kImport), table_(std::move(table)) {}
 
-  const std::string& Name() const override { return kName; }
+  const std::string& Name() const override {
+    static const std::string kName = "TableWrapper";
+    return kName;
+  }
 
  protected:
   std::shared_ptr<const Table> OnExecute(

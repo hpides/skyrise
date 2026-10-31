@@ -40,18 +40,20 @@ class FunctionHostInformationTest : public ::testing::Test {
     remove(config_.self_status_path.c_str());
   }
 
-  FunctionHostInformationCollectorConfiguration config_{.cgroup_path = "/tmp/exampleCgroupFile.txt",
-                                                        .ip_public_command = "echo \"5.6.7.8\"",
-                                                        .collect_ip_public = false,
-                                                        .operating_system_details_command = "echo \"OSDetails\"",
-                                                        .ls_command = "ls",
-                                                        .tmp_path = "tmp",
-                                                        .stat_path = "/tmp/exampleStatFile.txt",
-                                                        .uptime_path = "/tmp/exampleUptimeFile",
-                                                        .cpuinfo_path = "/tmp/exampleCpuinfoFile",
-                                                        .meminfo_path = "/tmp/exampleMeminfoFile",
-                                                        .self_status_path = "/tmp/exampleSelfstatusFile",
-                                                        .readable_json = true};
+  FunctionHostInformationCollectorConfiguration config_{
+      .cgroup_path = "/tmp/exampleCgroupFile.txt",
+      .ip_public_command = "echo \"5.6.7.8\"",
+      .collect_ip_public = false,
+      .operating_system_details_command = "echo \"OSDetails\"",
+      .ls_command = "ls",
+      .tmp_path = "tmp",
+      .stat_path = "/tmp/exampleStatFile.txt",
+      .uptime_path = "/tmp/exampleUptimeFile",
+      .cpuinfo_path = "/tmp/exampleCpuinfoFile",
+      .meminfo_path = "/tmp/exampleMeminfoFile",
+      .self_status_path = "/tmp/exampleSelfstatusFile",
+      .readable_json = true,
+  };
 };
 
 TEST_F(FunctionHostInformationTest, FunctionHostInformationTestIdentificationWithoutPublicIp) {
@@ -115,20 +117,23 @@ TEST_F(FunctionHostInformationTest, FunctionHostInformationTestJson) {
 
   FunctionHostInformationCollector collector(config_);
   const std::string collected_json = collector.CollectJson();
-  ASSERT_TRUE(collected_json.find("pQEzKi") != collected_json.npos);
+  ASSERT_TRUE(collected_json.contains("pQEzKi"));
 
   const auto information_identification = collector.CollectInformationIdentification();
   const auto information_environment = collector.CollectInformationEnvironment();
   const auto information_resources = collector.CollectInformationResources();
   const FunctionHostInformationIdentification mocked_information_identification{
-      .id = information_identification.id, .ip_private = "1.2.3.4", .ip_public = information_identification.ip_public};
-  auto json = collector.AsJson(mocked_information_identification, information_environment, information_resources);
+      .id = information_identification.id,
+      .ip_private = "1.2.3.4",
+      .ip_public = information_identification.ip_public,
+  };
+  auto const json = collector.AsJson(mocked_information_identification, information_environment, information_resources);
   EXPECT_EQ(json, expected_json);
 }
 
 TEST_F(FunctionHostInformationTest, FunctionInformationResourceUsage) {
   FunctionHostInformationCollector collector(config_);
-  auto resource_usage = collector.CollectInformationResourceUsage();
+  auto const resource_usage = collector.CollectInformationResourceUsage();
 
   EXPECT_EQ(resource_usage.system_available_memory_kb, 123456);
   EXPECT_EQ(resource_usage.system_free_memory_kb, 7890);

@@ -14,12 +14,12 @@
 namespace skyrise {
 
 class CsvReaderTest : public ::testing::Test {
+ protected:
   void SetUp() override {
     mock_storage_ = std::make_shared<MockStorage>();
     testdata_storage_ = std::make_shared<TestStorage>();
   }
 
- protected:
   static std::shared_ptr<TableColumnDefinitions> CreateTableColumnDefinitions() {
     auto table_definitions = std::make_shared<TableColumnDefinitions>();
     table_definitions->emplace_back("L_ORDERKEY", DataType::kLong, false);
@@ -75,7 +75,7 @@ TEST_F(CsvReaderTest, TypeInference) {
 }
 
 TEST_F(CsvReaderTest, LineItemContent) {
-  auto table_definitions = CreateTableColumnDefinitions();
+  auto const table_definitions = CreateTableColumnDefinitions();
 
   CsvFormatReaderOptions configuration;
   configuration.expected_schema = table_definitions;
@@ -98,7 +98,7 @@ TEST_F(CsvReaderTest, LineItemContent) {
 }
 
 TEST_F(CsvReaderTest, LineItemExpectedChunks) {
-  auto table_definitions = CreateTableColumnDefinitions();
+  auto const table_definitions = CreateTableColumnDefinitions();
 
   CsvFormatReaderOptions configuration;
   configuration.expected_schema = table_definitions;
@@ -110,11 +110,11 @@ TEST_F(CsvReaderTest, LineItemExpectedChunks) {
   const auto csv_reader = BuildFormatReader<CsvFormatReader>(testdata_storage_, kLineItemTblPath, configuration);
 
   auto object_storage = std::make_shared<TestStorage>()->OpenForReading(kLineItemTblPath);
-  auto file_size = object_storage->GetStatus().GetSize();
+  auto const file_size = object_storage->GetStatus().GetSize();
 
   size_t counter = 0;
   for (counter = 0; csv_reader->HasNext(); ++counter) {
-    auto next_chunk = csv_reader->Next();
+    auto const next_chunk = csv_reader->Next();
   }
 
   const size_t num_at_least_expected_chunks = std::ceil(static_cast<double>(file_size) / kBufferSize);
@@ -165,7 +165,7 @@ TEST_F(CsvReaderTest, GuessHasTypeInformation) {
 }
 
 TEST_F(CsvReaderTest, WrongSegmentTypeError) {
-  auto table_definitions = std::make_shared<TableColumnDefinitions>();
+  auto const table_definitions = std::make_shared<TableColumnDefinitions>();
   table_definitions->emplace_back("key", DataType::kLong, false);
   table_definitions->emplace_back("text", DataType::kLong, false);
 
@@ -180,7 +180,7 @@ TEST_F(CsvReaderTest, WrongSegmentTypeError) {
 
   const auto csv_reader = BuildFormatReader<CsvFormatReader>(testdata_storage_, kWellBehavedCsvPath, configuration);
 
-  auto chunk = csv_reader->Next();
+  auto const chunk = csv_reader->Next();
   EXPECT_TRUE(csv_reader->HasError());
 }
 

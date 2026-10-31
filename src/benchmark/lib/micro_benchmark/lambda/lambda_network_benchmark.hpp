@@ -21,6 +21,9 @@ class LambdaNetworkBenchmark : public LambdaBenchmark {
 
   const Aws::String& Name() const override;
 
+ protected:
+  Aws::Utils::Array<Aws::Utils::Json::JsonValue> OnRun(const std::shared_ptr<LambdaBenchmarkRunner>& runner) override;
+
  private:
   void Setup(const Aws::EC2::Model::InstanceType ec2_instance_type, const size_t ec2_cluster_size,
              const size_t concurrent_instance_count, const size_t repetition_count);
@@ -34,8 +37,6 @@ class LambdaNetworkBenchmark : public LambdaBenchmark {
       const std::pair<LambdaBenchmarkParameters, std::shared_ptr<LambdaBenchmarkConfig>>& config,
       const std::vector<std::chrono::milliseconds>& ec2_runtimes,
       const Aws::EC2::Model::InstanceType ec2_instance_type) const;
-
-  Aws::Utils::Array<Aws::Utils::Json::JsonValue> OnRun(const std::shared_ptr<LambdaBenchmarkRunner>& runner) override;
 
   /**
    * Generates a script to install the iperf3 library and start N server processes on EC2 instance startup.

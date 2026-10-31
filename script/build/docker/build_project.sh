@@ -1,97 +1,87 @@
 #!/bin/bash
 
-# This script builds our project inside a Docker container (using the image ${IMAGE_PREFIX}/${IMAGE_NAME}-${IMAGE_DATE}).
-# The project directory is mounted into the Docker container, and the output of the build process is stored in the
-# subdirectory (BUILD_DIR). The script assumes the user to be in the Unix group docker.
-#
-# The script is configurable via the following parameters:
-#   -b/--build-dir          BUILD_DIR        [default="cmake-build-debug"]           The subdirectory of the project root where output files are stored.
-#   -c/--cmake              CMAKE_OPTIONS                                            A string of options that is passed to CMake
-#                                                                                    (e.g. '-DONE_OPTION=ON -DOTHER_OPTION=OFF').
-#   -d/--date               IMAGE_DATE       [default is defined in image.conf]      The creation date of the Docker image.
-#   -f/--cmake-force                                                                 Forced re-run of CMake to ignore CMakeCache.txt files.
-#   -k/--ninja-tolerance    NINJA_TOLERANCE  [default="1"]                           The number of failed jobs after which ninja aborts the build.
-#   -m/--make-target        MAKE_TARGET      [default="all"]                         The target for make.
-#   -p/--prefix             IMAGE_PREFIX     [default is defined in image.conf]      The repository name for the Docker image.
-#   -t/--build-type         BUILD_TYPE       [default="Debug"]                       The CMake build type (default is Debug).
-#   -v/--verbose                                                                     Activate verbose console output.
+set -euo pipefail
+# shellcheck source=script/build/docker/common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
-set -e
-exitWithError() {
-    newline="\n\t\t\t\t\t"
-    echo "$1"
-    echo -e "Usage: script/build/docker/build_project.sh    [-b|--build-dir        BUILD_DIR      ]" $newline \
-                                                           "[-c|--cmake            CMAKE_OPTIONS  ]" $newline \
-                                                           "[-d|--date             IMAGE_DATE     ]" $newline \
-                                                           "[-f|--cmake-force                     ]" $newline \
-                                                           "[-k|--ninja-tolerance  NINJA_TOLERANCE]" $newline \
-                                                           "[-m|--make-target      MAKE_TARGET    ]" $newline \
-                                                           "[-p|--prefix           IMAGE_PREFIX   ]" $newline \
-                                                           "[-t|--build-type       BUILD_TYPE     ]" $newline \
-                                                           "[-v|--verbose                         ]"
-    exit 1
+usage() {
+    cat <<'HELP'
+Usage: build_project.sh [options] [-- CMake arguments...]
+  -t, --build-type TYPE     Debug (default), Release, RelWithDebInfo, or MinSizeRel
+  -b, --build-dir DIR       Repository-relative output directory (default: cmake-build-<type>)
+  -m, --make-target TARGET  Build target; repeat for multiple targets (default: skyriseTest)
+  -j, --jobs N              Parallel build jobs (default: Ninja's default parallelism)
+  -c, --cmake OPTIONS       Legacy whitespace-separated CMake options; prefer arguments after --
+  -f, --cmake-force         Accepted for compatibility; configuration is always refreshed
+  -k, --ninja-tolerance N   Stop after N failed jobs, or 0 to keep going (default: 1)
+  -d, --date DATE           Toolchain image tag date
+  -p, --prefix PREFIX       Toolchain image repository (default: hpides)
+  -v, --verbose            Show build commands
+  -h, --help               Show this help
+
+Set SKYRISE_BUILD_IMAGE to use a custom toolchain image. Examples:
+  build_project.sh
+  build_project.sh -t Release -m system-benchmark
+  build_project.sh -m all -j 4 -- -DSKYRISE_ENABLE_CLANG_TIDY=ON
+HELP
 }
 
-# Sets variables describing the most recent Docker image version
-# shellcheck source=script/build/docker/image.conf
-# shellcheck disable=SC1094
-source "$(dirname "$0")"/image.conf
-
-BUILD_DIR="cmake-build-debug"
-CMAKE_OPTIONS=''
-CMAKE_FORCE="false"
-NINJA_TOLERANCE="1"
-MAKE_TARGET="all"
-BUILD_TYPE="Debug"
-VERBOSE="false"
-
-while [ "$#" -gt 0 ]; do
-    case $1 in
-        -b|--build-dir)         BUILD_DIR="$2";                           shift ;;
-        -c|--cmake)             CMAKE_OPTIONS="$2";                       shift ;;
-        -d|--date)              IMAGE_DATE="$2";                          shift ;;
-        -f|--cmake-force)       CMAKE_FORCE="true";                       ;;
-        -k|--ninja-tolerance)   NINJA_TOLERANCE="$2";                     shift ;;
-        -m|--make-target)       MAKE_TARGET="$2";                         shift ;;
-        -p|--prefix)            IMAGE_PREFIX="$2";                        shift ;;
-        -t|--build-type)        BUILD_TYPE="$2";                          shift ;;
-        -v|--verbose)           VERBOSE="true";                           ;;
-        *)                      exitWithError "Invalid input parameters." ;;
+build_dir=''
+build_type=Debug
+jobs=${CMAKE_BUILD_PARALLEL_LEVEL:-}
+tolerance=1
+verbose=false
+targets=()
+cmake_options=()
+while (( $# )); do
+    case "$1" in
+        -h|--help) usage; exit 0 ;;
+        -f|--cmake-force) ;;
+        -v|--verbose) verbose=true ;;
+        --) shift; cmake_options+=("$@"); break ;;
+        -b|--build-dir) require_value "$@"; build_dir=$2; shift ;;
+        -t|--build-type) require_value "$@"; build_type=$2; shift ;;
+        -j|--jobs) require_value "$@"; jobs=$2; shift ;;
+        -k|--ninja-tolerance) require_value "$@"; tolerance=$2; shift ;;
+        -m|--make-target|--target) require_value "$@"; targets+=("$2"); shift ;;
+        -d|--date) require_value "$@"; IMAGE_DATE=$2; shift ;;
+        -p|--prefix) require_value "$@"; IMAGE_PREFIX=$2; shift ;;
+        -c|--cmake)
+            require_value "$@"
+            read -r -a legacy_options <<< "$2"
+            cmake_options+=(${legacy_options[@]+"${legacy_options[@]}"})
+            shift
+            ;;
+        *) fail "Unknown argument: $1. Use --help for usage." ;;
     esac
     shift
 done
-
-if [ "$(uname -s)" = Linux ]; then
-    NUM_CORES=$(nproc)
-elif [ "$(uname -s)" = Darwin ]; then
-    NUM_CORES=$(sysctl -n hw.logicalcpu)
-else
-    echo "Unsupported operating system: $(uname -s)"
-    exit 1
+case "$build_type" in
+    Debug|Release|RelWithDebInfo|MinSizeRel) ;;
+    *) fail "Unknown build type: $build_type" ;;
+esac
+[[ -z $jobs || $jobs =~ ^[1-9][0-9]*$ ]] || fail "--jobs must be a positive integer"
+[[ $tolerance =~ ^[0-9]+$ ]] || fail "--ninja-tolerance must be a nonnegative integer"
+if [[ -z $build_dir ]]; then
+    build_dir="cmake-build-$(printf '%s' "$build_type" | tr '[:upper:]' '[:lower:]')"
 fi
-
-SOURCE_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../"; pwd)
-mkdir -p "${SOURCE_DIR}/${BUILD_DIR}"
-CMAKE_COMMAND=''
-if [ ! -f "${SOURCE_DIR}/${BUILD_DIR}/CMakeCache.txt" ] || [ "$CMAKE_FORCE" = true ]; then
-    CMAKE_COMMAND="cmake .. -GNinja -DCMAKE_C_COMPILER=/usr/bin/clang -DCMAKE_CXX_COMPILER=/usr/bin/clang++ -DCMAKE_BUILD_TYPE=${BUILD_TYPE} ${CMAKE_OPTIONS}; "
+validate_build_dir "$build_dir"
+if (( ${#targets[@]} == 0 )); then
+    targets=(skyriseTest)
 fi
+prepare_docker
+mkdir -p "$SOURCE_DIR/$build_dir"
 
-PROJECT_MOUNT_POINT=/tmp/skyrise
-BUILD_COMMAND="export CCACHE_DIR=${PROJECT_MOUNT_POINT}/ccache; \
-               cd ${PROJECT_MOUNT_POINT}/${BUILD_DIR}; \
-               ${CMAKE_COMMAND} \
-               ninja-build $MAKE_TARGET -k$NINJA_TOLERANCE -j$NUM_CORES"
-
-USER="$(id -u)"
-GROUP="$(id -g)"
-# shellcheck disable=SC2153
-COMMAND="docker run --rm -it \
-                    --user ${USER}:${GROUP} \
-                    --volume ${SOURCE_DIR}:${PROJECT_MOUNT_POINT} \
-                    ${IMAGE_PREFIX}/${IMAGE_NAME}-${IMAGE_DATE} bash -c \"${BUILD_COMMAND}\""
-
-if [ "$VERBOSE" = true ]; then
-    echo "Executing build command: ${COMMAND}"
+# Always configure: options supplied on a later invocation must not silently disappear into an old cache.
+docker "${DOCKER_ARGS[@]}" "$DOCKER_IMAGE" cmake -S "$PROJECT_MOUNT_POINT" \
+    -B "$PROJECT_MOUNT_POINT/$build_dir" -G Ninja \
+    -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE="$build_type" \
+    ${cmake_options[@]+"${cmake_options[@]}"}
+build_args=(--build "$PROJECT_MOUNT_POINT/$build_dir" --target "${targets[@]}" --parallel)
+if [[ -n $jobs ]]; then
+    build_args+=("$jobs")
 fi
-eval "${COMMAND}"
+if [[ $verbose == true ]]; then
+    build_args+=(--verbose)
+fi
+exec docker "${DOCKER_ARGS[@]}" "$DOCKER_IMAGE" cmake "${build_args[@]}" -- -k "$tolerance"
